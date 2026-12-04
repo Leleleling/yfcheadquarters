@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutGrid, MessagesSquare, Bell, Shield, Settings } from 'lucide-react';
+import { LayoutGrid, Lightbulb, MessagesSquare, Bell, Shield, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Logo } from '../common/Logo';
 import { isAdmin } from '../../lib/rbac';
@@ -7,6 +7,7 @@ import { cn } from '../ui/cn';
 
 const NAV_ITEMS = [
   { to: '/', label: '任务墙', icon: LayoutGrid, end: true },
+  { to: '/ideas', label: '启发箱', icon: Lightbulb },
   { to: '/chat', label: '聊天', icon: MessagesSquare },
   { to: '/notifications', label: '通知', icon: Bell },
   { to: '/settings', label: '个人设置', icon: Settings },
@@ -17,7 +18,7 @@ export function Sidebar() {
   const showAdminLink = isAdmin(profile);
 
   const items = showAdminLink
-    ? [...NAV_ITEMS.slice(0, 3), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(3)]
+    ? [...NAV_ITEMS.slice(0, 4), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(4)]
     : NAV_ITEMS;
 
   return (

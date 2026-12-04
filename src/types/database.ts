@@ -58,6 +58,35 @@ export interface Reaction {
   created_at: string;
 }
 
+/** 启发箱：一条想法。status: raw=待整理 analyzed=已整理 projected=已立项 */
+export interface Idea {
+  id: string;
+  author_id: string;
+  content: string;
+  status: 'raw' | 'analyzed' | 'projected';
+  tags: string[];
+  clarified: string | null;
+  suggestion: 'to_task' | 'discuss' | 'park' | null;
+  task_id: string | null;
+  analyzing: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IdeaReaction {
+  id: string;
+  idea_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
+}
+
+/** 前端聚合视图：作者 + 表情汇总 */
+export interface IdeaWithRelations extends Idea {
+  author: Profile | null;
+  reactionList: { emoji: string; count: number; mine: boolean }[];
+}
+
 export type NotificationType =
   | 'assigned'
   | 'completed'

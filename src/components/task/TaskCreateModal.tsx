@@ -25,10 +25,16 @@ export function TaskCreateModal({
   open,
   onClose,
   editTask,
+  prefill,
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
   editTask?: TaskWithRelations | null;
+  /** 新建模式的预填内容（启发箱转任务：标题=清晰化文本，notes=原始想法）。 */
+  prefill?: { title?: string; notes?: string } | null;
+  /** 创建成功后回调，参数为新任务 id（启发箱回写立项状态用）。 */
+  onCreated?: (taskId: string) => void;
 }) {
   const { profile } = useAuth();
   const qc = useQueryClient();
@@ -47,15 +53,15 @@ export function TaskCreateModal({
       setTargetGroup(editTask.target_group_id ?? '');
       setTargetUser(editTask.target_user_id ?? '');
     } else {
-      setTitle('');
+      setTitle(prefill?.title ?? '');
       setType('剪辑');
       setDeadline('');
-      setNotes('');
+      setNotes(prefill?.notes ?? '');
       setAssignMode('group');
       setTargetGroup('');
       setTargetUser('');
     }
-  }, [open, editTask]);
+  }, [open, editTask, prefill]);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<TaskType>('剪辑');
   const [deadline, setDeadline] = useState('');
@@ -110,21 +116,26 @@ export function TaskCreateModal({
           targetGroupId: finalTargetGroupId,
         });
       } else {
-        const { error } = await supabase.from('tasks').insert({
-          title: title.trim(),
-          category: type,
-          due_at: new Date(deadline).toISOString(),
-          target_group_id: finalTargetGroupId,
-          target_user_id: finalTargetUserId,
-          notes: notes.trim() || null,
-          created_by: profile.id,
-          status: 'open',
-          completed_at: null,
-          min_claimants: 1,
-          max_claimants: 1,
-        });
+        const { data: created, error } = await supabase
+          .from('tasks')
+          .insert({
+            title: title.trim(),
+            category: type,
+            due_at: new Date(deadline).toISOString(),
+            target_group_id: finalTargetGroupId,
+            target_user_id: finalTargetUserId,
+            notes: notes.trim() || null,
+            created_by: profile.id,
+            status: 'open',
+            completed_at: null,
+            min_claimants: 1,
+            max_claimants: 1,
+          })
+          .select('id')
+          .single();
         if (error) throw error;
         toast.success('任务已创建');
+        if (created?.id) onCreated?.(created.id);
       }
       void qc.invalidateQueries({ queryKey: ['tasks'] });
       onClose();
