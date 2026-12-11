@@ -54,9 +54,9 @@ function buildDetail(n: AppNotification, viewerId: string): string {
         : `${actor} 调整了任务截止时间`;
     }
     case 'overdue':
-      return `已逾期${p.overdue_text ? ` ${p.overdue_text}` : ''}`;
+      return '已逾期，请尽快处理';
     case 'deadline_reminder':
-      return `还有${p.remain_text ? ` ${p.remain_text}` : '不到 1 小时'}到期`;
+      return '即将到期';
     default:
       return '';
   }
@@ -97,12 +97,20 @@ function buildGroups(list: AppNotification[]): NotifGroup[] {
   const out: NotifGroup[] = [];
   for (const [key, items] of byTask) {
     const sorted = [...items].sort((a, b) => eventTs(b) - eventTs(a));
+    // 计时类（逾期/提醒）同一任务只保留最新一条，避免"逾期1天/2天/3天"刷屏
+    const seenTimer = new Set<string>();
+    const deduped = sorted.filter((n) => {
+      if (!isTimerType(n.type)) return true;
+      if (seenTimer.has(n.type)) return false;
+      seenTimer.add(n.type);
+      return true;
+    });
     out.push({
       key,
-      taskId: sorted[0].task_id ?? null,
-      items: sorted,
+      taskId: deduped[0]?.task_id ?? null,
+      items: deduped,
       hasUnread: items.some((n) => !n.read),
-      lastTs: eventTs(sorted[0]),
+      lastTs: deduped.length ? eventTs(deduped[0]) : 0,
     });
   }
   // 未读组优先，组间按最新动态时间倒序
