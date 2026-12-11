@@ -83,6 +83,10 @@
     color: var(--tp-muted);
   }
 
+  .tp-text {
+    color: var(--tp-text);
+  }
+
   .tp-border {
     border-color: var(--tp-border);
   }
