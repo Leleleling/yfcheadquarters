@@ -46,3 +46,19 @@ export function useMarkAllRead() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
 }
+
+/** 批量设置已读/未读（同一任务卡片内所有通知一起切换）。 */
+export function useSetNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, read }: { ids: string[]; read: boolean }) => {
+      if (ids.length === 0) return;
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read })
+        .in('id', ids);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  });
+}

@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Mail, MailOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   useNotifications,
   useMarkNotificationRead,
   useMarkAllRead,
+  useSetNotificationsRead,
 } from '../hooks/queries/useNotifications';
 import { cn } from '../components/ui/cn';
 import { formatDueShort } from '../lib/format';
@@ -63,6 +64,24 @@ function buildDetail(n: AppNotification, viewerId: string): string {
 }
 
 const isTimerType = (t: string) => t === 'overdue' || t === 'deadline_reminder';
+
+/** 展开态使用的完整版：逾期/提醒恢复显示具体时长。 */
+function buildDetailFull(n: AppNotification, viewerId: string): string {
+  const p = n.payload ?? {};
+  if (n.type === 'overdue' && p.overdue_text) return `已逾期 ${p.overdue_text}，请尽快处理`;
+  if (n.type === 'deadline_reminder' && p.remain_text) return `还有 ${p.remain_text} 到期`;
+  return buildDetail(n, viewerId);
+}
+
+/** 从组内取最新的截止日期快照（改过截止则以最近一次为准）。 */
+function currentDueIso(items: AppNotification[]): string | null {
+  for (const n of items) {
+    const p = n.payload ?? {};
+    const d = p.new_due_at ?? p.due_at;
+    if (d) return d;
+  }
+  return null;
+}
 
 /** 一条通知的"发生时间"：计时类看最新刷新，其余看创建时间。 */
 function eventTs(n: AppNotification): number {
@@ -126,17 +145,20 @@ function GroupCard({
   expanded,
   onToggle,
   onOpenItem,
+  onToggleRead,
 }: {
   group: NotifGroup;
   meId: string;
   expanded: boolean;
   onToggle: () => void;
   onOpenItem: (n: AppNotification) => void;
+  onToggleRead: (g: NotifGroup) => void;
 }) {
   const latest = group.items[0];
   const meta = TYPE_META[latest.type as NotificationType];
   const p = latest.payload ?? {};
   const extra = group.items.length - 1;
+  const dueIso = currentDueIso(group.items);
 
   return (
     <div
@@ -145,44 +167,65 @@ function GroupCard({
         group.hasUnread && 'bg-brand-soft ring-1 ring-brand/30 dark:bg-brand/10',
       )}
     >
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full px-4 py-3.5 text-left"
-      >
-        <div className="flex items-center gap-2">
-          <span
-            className={cn('h-2 w-2 shrink-0 rounded-full', meta?.dot ?? 'bg-gray-400')}
-          />
-          <span
-            className="min-w-0 flex-1 truncate font-semibold tp-text"
-            title={p.task_title}
-          >
-            {p.task_title ?? meta?.label ?? latest.type}
-          </span>
-          {extra > 0 && (
-            <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-medium tp-muted dark:bg-white/10">
-              {group.items.length} 条动态
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="min-w-0 flex-1 px-4 py-3.5 text-left"
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className={cn('h-2 w-2 shrink-0 rounded-full', meta?.dot ?? 'bg-gray-400')}
+            />
+            <span
+              className="min-w-0 flex-1 truncate font-semibold tp-text"
+              title={p.task_title}
+            >
+              {p.task_title ?? meta?.label ?? latest.type}
             </span>
-          )}
-          <span className="shrink-0 text-xs tp-muted" title={new Date(eventTs(latest)).toLocaleString('zh-CN')}>
-            {eventLabel(latest)}
-          </span>
-          <ChevronDown
-            className={cn(
-              'h-4 w-4 shrink-0 tp-muted transition-transform',
-              expanded && 'rotate-180',
+            {extra > 0 && (
+              <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-medium tp-muted dark:bg-white/10">
+                {group.items.length} 条动态
+              </span>
             )}
-          />
-        </div>
-        <div className="mt-1.5 flex items-center justify-between gap-3 pl-4">
-          <span className="text-sm tp-muted">{buildDetail(latest, meId)}</span>
-          <span className="shrink-0 text-[11px] tp-muted">{meta?.label ?? latest.type}</span>
-        </div>
-      </button>
+            <span className="shrink-0 text-xs tp-muted" title={new Date(eventTs(latest)).toLocaleString('zh-CN')}>
+              {eventLabel(latest)}
+            </span>
+            <ChevronDown
+              className={cn(
+                'h-4 w-4 shrink-0 tp-muted transition-transform',
+                expanded && 'rotate-180',
+              )}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-3 pl-4">
+            <span className="text-sm tp-muted">{buildDetail(latest, meId)}</span>
+            <span className="shrink-0 text-[11px] tp-muted">{meta?.label ?? latest.type}</span>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggleRead(group)}
+          title={group.hasUnread ? '标为已读' : '标为未读'}
+          aria-label={group.hasUnread ? '标为已读' : '标为未读'}
+          className="mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg tp-muted hover:bg-black/5 hover:text-brand dark:hover:bg-white/10"
+        >
+          {group.hasUnread ? <MailOpen className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
+        </button>
+      </div>
 
       {expanded && (
         <div className="tp-border space-y-0.5 border-t px-2 py-2">
+          {dueIso && (
+            <div className="tp-muted mb-1 ml-2 text-[11px]">
+              截止：{formatDueShort(dueIso)}
+              {(() => {
+                const diff = new Date(dueIso).getTime() - Date.now();
+                if (diff < 0) return `（已逾期 ${formatDistanceToNow(new Date(dueIso))}）`;
+                return `（还剩 ${formatDistanceToNow(new Date(dueIso))}）`;
+              })()}
+            </div>
+          )}
           {group.items.map((n, idx) => {
             const m = TYPE_META[n.type as NotificationType];
             return (
@@ -205,7 +248,7 @@ function GroupCard({
                   {m?.label ?? n.type}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm tp-text">
-                  {buildDetail(n, meId)}
+                  {buildDetailFull(n, meId)}
                 </span>
                 <span className="shrink-0 text-[11px] tp-muted">{eventLabel(n)}</span>
               </button>
@@ -234,6 +277,7 @@ export default function Notifications() {
   const { data: list = [], isLoading } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllRead();
+  const setNotificationsRead = useSetNotificationsRead();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [olderOpen, setOlderOpen] = useState(false);
 
@@ -245,16 +289,18 @@ export default function Notifications() {
   const older = groups.filter((g) => !g.hasUnread && g.lastTs < cutoff);
 
   const toggleGroup = (g: NotifGroup) => {
-    const willOpen = !expanded.has(g.key);
-    // 展开即视为看过：把该组内未读标记为已读
-    if (willOpen && g.hasUnread) {
-      for (const n of g.items) if (!n.read) markRead.mutate(n.id);
-    }
     setExpanded((prev) => {
       const next = new Set(prev);
-      if (willOpen) next.add(g.key);
-      else next.delete(g.key);
+      if (next.has(g.key)) next.delete(g.key);
+      else next.add(g.key);
       return next;
+    });
+  };
+
+  const setGroupRead = (g: NotifGroup) => {
+    setNotificationsRead.mutate({
+      ids: g.items.map((n) => n.id),
+      read: !g.hasUnread,
     });
   };
 
@@ -271,6 +317,7 @@ export default function Notifications() {
       expanded={expanded.has(g.key)}
       onToggle={() => toggleGroup(g)}
       onOpenItem={openItem}
+      onToggleRead={setGroupRead}
     />
   );
 
