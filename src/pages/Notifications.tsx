@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   useNotifications,
@@ -21,18 +22,7 @@ const TYPE_META: Record<NotificationType, { label: string; dot: string }> = {
   deadline_changed: { label: '截止日期变更', dot: 'bg-violet-500' },
 };
 
-/** 排序权重：逾期 > 提醒 > 分配 > 延期 > 完成 > 鼓励。 */
-const TYPE_ORDER: Record<NotificationType, number> = {
-  overdue: 0,
-  deadline_reminder: 1,
-  assigned: 2,
-  need_more_time: 3,
-  completed: 4,
-  encouraged: 5,
-  deadline_changed: 2,
-};
-
-/** 按已确认模板生成第二行小字（任务名已是标题，不重复）。viewer 为接收人，用于把"自己"渲染成"你"。 */
+/** 按已确认模板生成小字（任务名已是标题，不重复）。viewer 为接收人，用于把"自己"渲染成"你"。 */
 function buildDetail(n: AppNotification, viewerId: string): string {
   const p = n.payload ?? {};
   const rawActor = p.actor_name ?? '有人';
@@ -72,16 +62,163 @@ function buildDetail(n: AppNotification, viewerId: string): string {
   }
 }
 
-function dayLabel(iso: string): string {
-  const d = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  if (sameDay(d, today)) return '今天';
-  if (sameDay(d, yesterday)) return '昨天';
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
+const isTimerType = (t: string) => t === 'overdue' || t === 'deadline_reminder';
+
+/** 一条通知的"发生时间"：计时类看最新刷新，其余看创建时间。 */
+function eventTs(n: AppNotification): number {
+  const iso = isTimerType(n.type) ? n.updated_at ?? n.created_at : n.created_at;
+  return new Date(iso).getTime();
 }
+
+function eventLabel(n: AppNotification): string {
+  const ts = eventTs(n);
+  return isTimerType(n.type)
+    ? `更新于 ${formatDistanceToNow(ts)}`
+    : `${formatDistanceToNow(ts, { addSuffix: true })}`;
+}
+
+interface NotifGroup {
+  key: string;
+  taskId: string | null;
+  /** 组内按时间倒序，[0] 为最新一条。 */
+  items: AppNotification[];
+  hasUnread: boolean;
+  lastTs: number;
+}
+
+function buildGroups(list: AppNotification[]): NotifGroup[] {
+  const byTask = new Map<string, AppNotification[]>();
+  for (const n of list) {
+    const key = n.task_id ?? n.id;
+    const arr = byTask.get(key) ?? [];
+    arr.push(n);
+    byTask.set(key, arr);
+  }
+  const out: NotifGroup[] = [];
+  for (const [key, items] of byTask) {
+    const sorted = [...items].sort((a, b) => eventTs(b) - eventTs(a));
+    out.push({
+      key,
+      taskId: sorted[0].task_id ?? null,
+      items: sorted,
+      hasUnread: items.some((n) => !n.read),
+      lastTs: eventTs(sorted[0]),
+    });
+  }
+  // 未读组优先，组间按最新动态时间倒序
+  return out.sort((a, b) => {
+    if (a.hasUnread !== b.hasUnread) return a.hasUnread ? -1 : 1;
+    return b.lastTs - a.lastTs;
+  });
+}
+
+function GroupCard({
+  group,
+  meId,
+  expanded,
+  onToggle,
+  onOpenItem,
+}: {
+  group: NotifGroup;
+  meId: string;
+  expanded: boolean;
+  onToggle: () => void;
+  onOpenItem: (n: AppNotification) => void;
+}) {
+  const latest = group.items[0];
+  const meta = TYPE_META[latest.type as NotificationType];
+  const p = latest.payload ?? {};
+  const extra = group.items.length - 1;
+
+  return (
+    <div
+      className={cn(
+        'tp-surface overflow-hidden rounded-2xl border transition-colors',
+        group.hasUnread && 'bg-brand-soft ring-1 ring-brand/30 dark:bg-brand/10',
+      )}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        className="w-full px-4 py-3.5 text-left"
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className={cn('h-2 w-2 shrink-0 rounded-full', meta?.dot ?? 'bg-gray-400')}
+          />
+          <span
+            className="min-w-0 flex-1 truncate font-semibold tp-text"
+            title={p.task_title}
+          >
+            {p.task_title ?? meta?.label ?? latest.type}
+          </span>
+          {extra > 0 && (
+            <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-medium tp-muted dark:bg-white/10">
+              {group.items.length} 条动态
+            </span>
+          )}
+          <span className="shrink-0 text-xs tp-muted" title={new Date(eventTs(latest)).toLocaleString('zh-CN')}>
+            {eventLabel(latest)}
+          </span>
+          <ChevronDown
+            className={cn(
+              'h-4 w-4 shrink-0 tp-muted transition-transform',
+              expanded && 'rotate-180',
+            )}
+          />
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-3 pl-4">
+          <span className="text-sm tp-muted">{buildDetail(latest, meId)}</span>
+          <span className="shrink-0 text-[11px] tp-muted">{meta?.label ?? latest.type}</span>
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="tp-border space-y-0.5 border-t px-2 py-2">
+          {group.items.map((n, idx) => {
+            const m = TYPE_META[n.type as NotificationType];
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onOpenItem(n)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-black/5 dark:hover:bg-white/5',
+                  idx === 0 && 'opacity-80',
+                )}
+              >
+                <span
+                  className={cn('h-1.5 w-1.5 shrink-0 rounded-full', m?.dot ?? 'bg-gray-400')}
+                />
+                {!n.read && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                )}
+                <span className="shrink-0 text-[11px] font-medium tp-muted">
+                  {m?.label ?? n.type}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm tp-text">
+                  {buildDetail(n, meId)}
+                </span>
+                <span className="shrink-0 text-[11px] tp-muted">{eventLabel(n)}</span>
+              </button>
+            );
+          })}
+          {group.taskId && (
+            <button
+              type="button"
+              onClick={() => onOpenItem(latest)}
+              className="mt-1 ml-2 text-xs font-medium text-brand hover:underline"
+            >
+              在任务墙中查看 →
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SEVEN_DAYS = 7 * 24 * 3600 * 1000;
 
 export default function Notifications() {
   const { profile } = useAuth();
@@ -89,42 +226,54 @@ export default function Notifications() {
   const { data: list = [], isLoading } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllRead();
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [olderOpen, setOlderOpen] = useState(false);
 
   const unread = list.filter((n) => !n.read).length;
 
-  // 未读块 → 类型权重 → 时间（updated_at 新者优先）倒序
-  const sorted = useMemo(() => {
-    return [...list].sort((a, b) => {
-      if (a.read !== b.read) return a.read ? 1 : -1;
-      const oa = TYPE_ORDER[a.type as NotificationType] ?? 9;
-      const ob = TYPE_ORDER[b.type as NotificationType] ?? 9;
-      if (oa !== ob) return oa - ob;
-      return new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime();
-    });
-  }, [list]);
+  const groups = useMemo(() => buildGroups(list), [list]);
+  const cutoff = Date.now() - SEVEN_DAYS;
+  const active = groups.filter((g) => g.hasUnread || g.lastTs >= cutoff);
+  const older = groups.filter((g) => !g.hasUnread && g.lastTs < cutoff);
 
-  const groups = useMemo(() => {
-    const out: { label: string; items: AppNotification[] }[] = [];
-    for (const n of sorted) {
-      const label = dayLabel(n.created_at);
-      const last = out[out.length - 1];
-      if (last && last.label === label) last.items.push(n);
-      else out.push({ label, items: [n] });
+  const toggleGroup = (g: NotifGroup) => {
+    const willOpen = !expanded.has(g.key);
+    // 展开即视为看过：把该组内未读标记为已读
+    if (willOpen && g.hasUnread) {
+      for (const n of g.items) if (!n.read) markRead.mutate(n.id);
     }
-    return out;
-  }, [sorted]);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (willOpen) next.add(g.key);
+      else next.delete(g.key);
+      return next;
+    });
+  };
 
-  const openTask = (n: AppNotification) => {
+  const openItem = (n: AppNotification) => {
     if (!n.read) markRead.mutate(n.id);
     if (n.task_id) navigate(`/?focus=${n.task_id}`);
   };
 
+  const renderGroup = (g: NotifGroup) => (
+    <GroupCard
+      key={g.key}
+      group={g}
+      meId={profile?.id ?? ''}
+      expanded={expanded.has(g.key)}
+      onToggle={() => toggleGroup(g)}
+      onOpenItem={openItem}
+    />
+  );
+
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl px-4 py-6">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-gray-900">通知</h2>
-          <p className="text-sm text-gray-500">{unread} 条未读</p>
+          <h2 className="text-xl font-bold tp-text">通知</h2>
+          <p className="text-sm tp-muted">
+            {unread > 0 ? `${unread} 条未读` : '没有未读通知'}
+          </p>
         </div>
         <button
           type="button"
@@ -137,61 +286,36 @@ export default function Notifications() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-gray-400">加载中…</p>
+        <p className="text-sm tp-muted">加载中…</p>
       ) : list.length === 0 ? (
-        <div className="tp-surface rounded-2xl border p-10 text-center text-gray-400">暂无通知</div>
+        <div className="tp-surface rounded-2xl border p-10 text-center tp-muted">
+          暂无通知
+        </div>
       ) : (
-        <div className="space-y-5">
-          {groups.map((g) => (
-            <div key={g.label}>
-              <p className="mb-2 text-xs font-medium text-gray-400">{g.label}</p>
-              <div className="space-y-2">
-                {g.items.map((n) => {
-                  const p = n.payload ?? {};
-                  const meta = TYPE_META[n.type as NotificationType];
-                  const isTimer = n.type === 'overdue' || n.type === 'deadline_reminder';
-                  const ts = isTimer ? n.updated_at : n.created_at;
-                  return (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => openTask(n)}
-                      className={cn(
-                        'w-full rounded-2xl border p-4 text-left transition-colors',
-                        n.read ? 'bg-white' : 'bg-brand-soft ring-1 ring-brand/30',
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn('h-2 w-2 shrink-0 rounded-full', meta?.dot ?? 'bg-gray-400')}
-                        />
-                        <span
-                          className="min-w-0 flex-1 truncate font-semibold text-gray-900"
-                          title={p.task_title}
-                        >
-                          {p.task_title ?? meta?.label ?? n.type}
-                        </span>
-                        <span
-                          className="shrink-0 text-xs text-gray-400"
-                          title={new Date(ts).toLocaleString('zh-CN')}
-                        >
-                          {isTimer
-                            ? `更新于 ${formatDistanceToNow(new Date(ts))}`
-                            : formatDistanceToNow(new Date(ts), { addSuffix: true })}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-3 pl-4">
-                        <span className="text-sm text-gray-500">{buildDetail(n, profile?.id ?? '')}</span>
-                        <span className="shrink-0 text-[11px] text-gray-400">
-                          {meta?.label ?? n.type}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="space-y-2">
+          {active.length === 0 ? (
+            <div className="tp-surface rounded-2xl border p-10 text-center tp-muted">
+              近期通知都处理完了 ✅
             </div>
-          ))}
+          ) : (
+            active.map(renderGroup)
+          )}
+
+          {older.length > 0 && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setOlderOpen((v) => !v)}
+                className="tp-muted mb-2 flex items-center gap-1 text-xs font-medium hover:text-brand"
+              >
+                <ChevronDown
+                  className={cn('h-3.5 w-3.5 transition-transform', olderOpen && 'rotate-180')}
+                />
+                更早（7 天前 · {older.length} 个任务）
+              </button>
+              {olderOpen && <div className="space-y-2">{older.map(renderGroup)}</div>}
+            </div>
+          )}
         </div>
       )}
     </div>
