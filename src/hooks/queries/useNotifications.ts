@@ -20,6 +20,34 @@ export function useNotifications() {
   });
 }
 
+/** 任务截止日期速查表：通知卡片据此算逾期/倒计时（payload 里不一定带 due_at）。 */
+export interface TaskDueInfo {
+  due_at: string | null;
+  status: 'open' | 'done';
+}
+
+export function useTaskDueMap() {
+  return useQuery({
+    queryKey: ['task-due-map'],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('id, due_at, status');
+      if (error) throw error;
+      const map = new Map<string, TaskDueInfo>();
+      for (const t of (data ?? []) as Array<{
+        id: string;
+        due_at: string | null;
+        status: 'open' | 'done';
+      }>) {
+        map.set(t.id, { due_at: t.due_at, status: t.status });
+      }
+      return map;
+    },
+  });
+}
+
 export function useMarkNotificationRead() {
   const qc = useQueryClient();
   return useMutation({

@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
 import { ChevronDown, Mail, MailOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -8,6 +9,8 @@ import {
   useMarkNotificationRead,
   useMarkAllRead,
   useSetNotificationsRead,
+  useTaskDueMap,
+  type TaskDueInfo,
 } from '../hooks/queries/useNotifications';
 import { cn } from '../components/ui/cn';
 import { formatDueShort } from '../lib/format';
@@ -73,14 +76,34 @@ function buildDetailFull(n: AppNotification, viewerId: string): string {
   return buildDetail(n, viewerId);
 }
 
-/** 从组内取最新的截止日期快照（改过截止则以最近一次为准）。 */
-function currentDueIso(items: AppNotification[]): string | null {
-  for (const n of items) {
+/**
+ * 解析任务当前截止日期与状态：优先取任务表真实值（改过截止也是最新的），
+ * 任务表查不到时回退到通知载荷里的日期快照。
+ */
+function resolveDue(
+  group: NotifGroup,
+  dueMap: Map<string, TaskDueInfo> | undefined,
+): { iso: string; done: boolean } | null {
+  if (group.taskId && dueMap?.has(group.taskId)) {
+    const info = dueMap.get(group.taskId)!;
+    if (info.due_at) return { iso: info.due_at, done: info.status === 'done' };
+  }
+  for (const n of group.items) {
     const p = n.payload ?? {};
     const d = p.new_due_at ?? p.due_at;
-    if (d) return d;
+    if (d) return { iso: d, done: false };
   }
   return null;
+}
+
+/** 收起态：紧跟任务名的短倒计时徽标。 */
+function dueBadge(iso: string, done: boolean): { text: string; cls: string } {
+  if (done) return { text: '已完成', cls: 'text-emerald-500' };
+  const diff = new Date(iso).getTime() - Date.now();
+  if (diff < 0) {
+    return { text: `逾期 ${formatDistanceToNow(new Date(iso), { locale: zhCN })}`, cls: 'text-red-500' };
+  }
+  return { text: `剩 ${formatDistanceToNow(new Date(iso), { locale: zhCN })}`, cls: 'text-amber-500' };
 }
 
 /** 一条通知的"发生时间"：计时类看最新刷新，其余看创建时间。 */
@@ -92,8 +115,8 @@ function eventTs(n: AppNotification): number {
 function eventLabel(n: AppNotification): string {
   const ts = eventTs(n);
   return isTimerType(n.type)
-    ? `更新于 ${formatDistanceToNow(ts)}`
-    : `${formatDistanceToNow(ts, { addSuffix: true })}`;
+    ? `更新于 ${formatDistanceToNow(ts, { locale: zhCN })}`
+    : `${formatDistanceToNow(ts, { locale: zhCN, addSuffix: true })}`;
 }
 
 interface NotifGroup {
@@ -146,6 +169,7 @@ function GroupCard({
   onToggle,
   onOpenItem,
   onToggleRead,
+  dueMap,
 }: {
   group: NotifGroup;
   meId: string;
@@ -153,12 +177,13 @@ function GroupCard({
   onToggle: () => void;
   onOpenItem: (n: AppNotification) => void;
   onToggleRead: (g: NotifGroup) => void;
+  dueMap?: Map<string, TaskDueInfo>;
 }) {
   const latest = group.items[0];
   const meta = TYPE_META[latest.type as NotificationType];
   const p = latest.payload ?? {};
   const extra = group.items.length - 1;
-  const dueIso = currentDueIso(group.items);
+  const due = resolveDue(group, dueMap);
 
   return (
     <div
@@ -200,7 +225,17 @@ function GroupCard({
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-3 pl-4">
             <span className="text-sm tp-muted">{buildDetail(latest, meId)}</span>
-            <span className="shrink-0 text-[11px] tp-muted">{meta?.label ?? latest.type}</span>
+            <span className="flex shrink-0 items-center gap-2">
+              {due && (
+                <span
+                  className={cn('text-[11px] font-semibold', dueBadge(due.iso, due.done).cls)}
+                  title={`截止 ${formatDueShort(due.iso)}`}
+                >
+                  ⏰ {dueBadge(due.iso, due.done).text}
+                </span>
+              )}
+              <span className="text-[11px] tp-muted">{meta?.label ?? latest.type}</span>
+            </span>
           </div>
         </button>
         <button
@@ -216,14 +251,20 @@ function GroupCard({
 
       {expanded && (
         <div className="tp-border space-y-0.5 border-t px-2 py-2">
-          {dueIso && (
-            <div className="tp-muted mb-1 ml-2 text-[11px]">
-              截止：{formatDueShort(dueIso)}
-              {(() => {
-                const diff = new Date(dueIso).getTime() - Date.now();
-                if (diff < 0) return `（已逾期 ${formatDistanceToNow(new Date(dueIso))}）`;
-                return `（还剩 ${formatDistanceToNow(new Date(dueIso))}）`;
-              })()}
+          {due && (
+            <div className="mb-1 ml-2 text-[11px]">
+              <span className="tp-muted">截止：{formatDueShort(due.iso)}</span>
+              {due.done ? (
+                <span className="ml-1 font-semibold text-emerald-500">（任务已完成）</span>
+              ) : new Date(due.iso).getTime() < Date.now() ? (
+                <span className="ml-1 font-semibold text-red-500">
+                  （已逾期 {formatDistanceToNow(new Date(due.iso), { locale: zhCN })}）
+                </span>
+              ) : (
+                <span className="ml-1 font-semibold text-amber-500">
+                  （还剩 {formatDistanceToNow(new Date(due.iso), { locale: zhCN })}）
+                </span>
+              )}
             </div>
           )}
           {group.items.map((n, idx) => {
@@ -275,11 +316,18 @@ export default function Notifications() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const { data: list = [], isLoading } = useNotifications();
+  const { data: dueMap } = useTaskDueMap();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllRead();
   const setNotificationsRead = useSetNotificationsRead();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [olderOpen, setOlderOpen] = useState(false);
+  // 每 30 秒推进一次，让"还剩 X / 已逾期 X"随时间变化
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
   const unread = list.filter((n) => !n.read).length;
 
@@ -318,6 +366,7 @@ export default function Notifications() {
       onToggle={() => toggleGroup(g)}
       onOpenItem={openItem}
       onToggleRead={setGroupRead}
+      dueMap={dueMap}
     />
   );
 
