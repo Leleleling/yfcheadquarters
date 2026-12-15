@@ -12,7 +12,6 @@ export function useIdeas() {
   return useQuery({
     queryKey: ['ideas'],
     staleTime: 15_000,
-    refetchInterval: 30_000,
     queryFn: async (): Promise<IdeaWithRelations[]> => {
       const [ideasRes, profilesRes, reactionsRes] = await Promise.all([
         supabase.from('ideas').select('*').order('created_at', { ascending: false }),
