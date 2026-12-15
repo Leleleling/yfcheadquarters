@@ -5,7 +5,6 @@ import Login from './pages/Login';
 import TaskWall from './pages/TaskWall';
 import Chat from './pages/Chat';
 import Notifications from './pages/Notifications';
-import Ideas from './pages/Ideas';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
 import Admin from './pages/Admin';
@@ -26,7 +25,6 @@ export default function App() {
             }
           >
             <Route path="/" element={<TaskWall />} />
-            <Route path="/ideas" element={<Ideas />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/people" element={<People />} />
