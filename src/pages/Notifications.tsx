@@ -68,14 +68,6 @@ function buildDetail(n: AppNotification, viewerId: string): string {
 
 const isTimerType = (t: string) => t === 'overdue' || t === 'deadline_reminder';
 
-/** 展开态使用的完整版：逾期/提醒恢复显示具体时长。 */
-function buildDetailFull(n: AppNotification, viewerId: string): string {
-  const p = n.payload ?? {};
-  if (n.type === 'overdue' && p.overdue_text) return `已逾期 ${p.overdue_text}，请尽快处理`;
-  if (n.type === 'deadline_reminder' && p.remain_text) return `还有 ${p.remain_text} 到期`;
-  return buildDetail(n, viewerId);
-}
-
 /**
  * 解析任务当前截止日期与状态：优先取任务表真实值（改过截止也是最新的），
  * 任务表查不到时回退到通知载荷里的日期快照。
@@ -96,14 +88,29 @@ function resolveDue(
   return null;
 }
 
+/**
+ * 中文时长：按需逐级补精度。
+ * 不足 1 小时只显示分钟；1 小时~1 天显示「X 小时 X 分钟」；1 天以上显示「X 天 X 小时」。
+ * 整点/整天时省略为 0 的那一级，避免出现「3 天 0 小时」。
+ */
+function humanDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 60_000)); // 分钟
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor((total % 1440) / 60);
+  const minutes = total % 60;
+  if (days > 0) return hours > 0 ? `${days} 天 ${hours} 小时` : `${days} 天`;
+  if (hours > 0) return minutes > 0 ? `${hours} 小时 ${minutes} 分钟` : `${hours} 小时`;
+  return `${Math.max(1, minutes)} 分钟`;
+}
+
 /** 收起态：紧跟任务名的短倒计时徽标。 */
 function dueBadge(iso: string, done: boolean): { text: string; cls: string } {
   if (done) return { text: '已完成', cls: 'text-emerald-500' };
-  const diff = new Date(iso).getTime() - Date.now();
-  if (diff < 0) {
-    return { text: `逾期 ${formatDistanceToNow(new Date(iso), { locale: zhCN })}`, cls: 'text-red-500' };
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff > 0) {
+    return { text: `逾期 ${humanDuration(diff)}`, cls: 'text-red-500' };
   }
-  return { text: `剩 ${formatDistanceToNow(new Date(iso), { locale: zhCN })}`, cls: 'text-amber-500' };
+  return { text: `剩 ${humanDuration(-diff)}`, cls: 'text-amber-500' };
 }
 
 /** 一条通知的"发生时间"：计时类看最新刷新，其余看创建时间。 */
@@ -256,13 +263,13 @@ function GroupCard({
               <span className="tp-muted">截止：{formatDueShort(due.iso)}</span>
               {due.done ? (
                 <span className="ml-1 font-semibold text-emerald-500">（任务已完成）</span>
-              ) : new Date(due.iso).getTime() < Date.now() ? (
+              ) : Date.now() > new Date(due.iso).getTime() ? (
                 <span className="ml-1 font-semibold text-red-500">
-                  （已逾期 {formatDistanceToNow(new Date(due.iso), { locale: zhCN })}）
+                  （已逾期 {humanDuration(Date.now() - new Date(due.iso).getTime())}）
                 </span>
               ) : (
                 <span className="ml-1 font-semibold text-amber-500">
-                  （还剩 {formatDistanceToNow(new Date(due.iso), { locale: zhCN })}）
+                  （还剩 {humanDuration(new Date(due.iso).getTime() - Date.now())}）
                 </span>
               )}
             </div>
@@ -289,7 +296,7 @@ function GroupCard({
                   {m?.label ?? n.type}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm tp-text">
-                  {buildDetailFull(n, meId)}
+                  {buildDetail(n, meId)}
                 </span>
                 <span className="shrink-0 text-[11px] tp-muted">{eventLabel(n)}</span>
               </button>
