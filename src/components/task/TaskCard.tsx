@@ -125,6 +125,14 @@ export function TaskCard({
           )}
         </div>
         {task.targetUser && <div>指派给 {task.targetUser.display_name}</div>}
+        <div>
+          创建人：
+          {task.creatorUser
+            ? task.created_by === me.id
+              ? '你'
+              : task.creatorUser.display_name
+            : '未知'}
+        </div>
         {isSelfAssigned && <div className="text-violet-500">本人自建任务</div>}
         {task.target_group_id === null && task.target_user_id === null && (
           <div className="text-gray-400">· 全员可见</div>

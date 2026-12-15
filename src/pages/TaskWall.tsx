@@ -150,6 +150,7 @@ export default function TaskWall() {
         claimantIds,
         claimants,
         targetUser: t.target_user_id ? (profilesById.get(t.target_user_id) ?? null) : null,
+        creatorUser: t.created_by ? (profilesById.get(t.created_by) ?? null) : null,
         reactions: reactionsByTask.get(t.id) ?? [],
       };
     });

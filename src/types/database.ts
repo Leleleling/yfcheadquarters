@@ -139,6 +139,8 @@ export interface TaskWithRelations extends Task {
   claimantIds: string[];
   claimants: Profile[];
   targetUser: Profile | null;
+  /** 任务创建者，用于卡片显示「由 XX 创建」。 */
+  creatorUser: Profile | null;
   reactions: Reaction[];
 }
 

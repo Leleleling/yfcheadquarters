@@ -126,6 +126,7 @@ export function usePeopleData() {
             .map((c) => profileById.get(c.user_id))
             .filter((p): p is Profile => !!p),
           targetUser: t.target_user_id ? (profileById.get(t.target_user_id) ?? null) : null,
+          creatorUser: t.created_by ? (profileById.get(t.created_by) ?? null) : null,
           reactions: reactionsByTask.get(t.id) ?? [],
         };
       });
