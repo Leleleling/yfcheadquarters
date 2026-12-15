@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutGrid, Lightbulb, MessagesSquare, Bell, Shield, Settings } from 'lucide-react';
+import { LayoutGrid, Lightbulb, MessagesSquare, Bell, Shield, Settings, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Logo } from '../common/Logo';
 import { isAdmin } from '../../lib/rbac';
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/ideas', label: '启发箱', icon: Lightbulb },
   { to: '/chat', label: '聊天', icon: MessagesSquare },
   { to: '/notifications', label: '通知', icon: Bell },
+  { to: '/people', label: '成员', icon: Users },
   { to: '/settings', label: '个人设置', icon: Settings },
 ] as const;
 

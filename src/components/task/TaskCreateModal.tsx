@@ -26,6 +26,7 @@ export function TaskCreateModal({
   onClose,
   editTask,
   prefill,
+  assignTarget,
   onCreated,
 }: {
   open: boolean;
@@ -33,6 +34,8 @@ export function TaskCreateModal({
   editTask?: TaskWithRelations | null;
   /** 新建模式的预填内容（启发箱转任务：标题=清晰化文本，notes=原始想法）。 */
   prefill?: { title?: string; notes?: string } | null;
+  /** 新建模式预选的负责人（人员页面「分配任务」带入）。 */
+  assignTarget?: Profile | null;
   /** 创建成功后回调，参数为新任务 id（启发箱回写立项状态用）。 */
   onCreated?: (taskId: string) => void;
 }) {
@@ -52,6 +55,15 @@ export function TaskCreateModal({
       setAssignMode(editTask.target_user_id ? 'user' : 'group');
       setTargetGroup(editTask.target_group_id ?? '');
       setTargetUser(editTask.target_user_id ?? '');
+    } else if (assignTarget) {
+      // 从人员页面「分配任务」进入：预选该成员为负责人
+      setTitle(prefill?.title ?? '');
+      setType('剪辑');
+      setDeadline('');
+      setNotes(prefill?.notes ?? '');
+      setAssignMode('user');
+      setTargetGroup('');
+      setTargetUser(assignTarget.id);
     } else {
       setTitle(prefill?.title ?? '');
       setType('剪辑');
@@ -62,7 +74,7 @@ export function TaskCreateModal({
       setTargetGroup('');
       setTargetUser('');
     }
-  }, [open, editTask, prefill]);
+  }, [open, editTask, prefill, assignTarget]);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<TaskType>('剪辑');
   const [deadline, setDeadline] = useState('');
