@@ -65,6 +65,9 @@ export function TaskCard({
     setDeadlineModal(true);
   };
 
+  const isSelfAssigned =
+    !!task.target_user_id && task.target_user_id === task.created_by;
+
   return (
     <div
       id={`task-card-${task.id}`}
@@ -95,6 +98,18 @@ export function TaskCard({
         >
           {task.title}
         </h3>
+        {isSelfAssigned && (
+          <span
+            className="shrink-0 rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-600 dark:bg-violet-400/15 dark:text-violet-300"
+            title={
+              task.created_by === me.id
+                ? '自己创建并负责的任务'
+                : '由负责人自己创建的任务'
+            }
+          >
+            自建
+          </span>
+        )}
         <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-xs font-medium text-gray-500">
           {task.category}
         </span>
@@ -110,6 +125,7 @@ export function TaskCard({
           )}
         </div>
         {task.targetUser && <div>指派给 {task.targetUser.display_name}</div>}
+        {isSelfAssigned && <div className="text-violet-500">本人自建任务</div>}
         {task.target_group_id === null && task.target_user_id === null && (
           <div className="text-gray-400">· 全员可见</div>
         )}

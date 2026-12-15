@@ -7,14 +7,17 @@ import { deriveColor, COLOR_ORDER, COLOR_META } from '../lib/deriveColor';
 import { TASK_TYPE_OPTIONS, type Profile, type Reaction, type Task } from '../types/database';
 import { usePinnedTasks } from '../hooks/usePinnedTasks';
 import { TaskCard } from '../components/task/TaskCard';
+import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
+import { Plus } from 'lucide-react';
 
 export default function TaskWall() {
   const { profile } = useAuth();
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string>('all');
   const [scope, setScope] = useState<string>('all');
+  const [createOpen, setCreateOpen] = useState(false);
   const { pinned, isPinned, toggle } = usePinnedTasks();
 
   // 通知点击跳转：/?focus=<taskId> → 清除筛选 → 滚动定位 → 高亮 3 秒
@@ -118,6 +121,8 @@ export default function TaskWall() {
       if (cat !== 'all' && t.category !== cat) return false;
       if (scope === 'mine') {
         if (t.target_user_id !== profile.id) return false;
+      } else if (scope === 'self') {
+        if (t.created_by !== profile.id || t.target_user_id !== profile.id) return false;
       } else if (scope === 'group') {
         const isMine = t.target_user_id === profile.id;
         const isMyGroup = !!profile.group_id && t.target_group_id === profile.group_id;
@@ -213,6 +218,7 @@ export default function TaskWall() {
         >
           <option value="all">任务分类：全部</option>
           <option value="mine">我的任务</option>
+          <option value="self">我的自建任务</option>
           <option value="group">本组任务（含全员）</option>
           <option value="open">未完成的全部</option>
           <option value="done">已完成的全部</option>
@@ -222,6 +228,10 @@ export default function TaskWall() {
             清除筛选
           </Button>
         )}
+        <Button onClick={() => setCreateOpen(true)} className="sm:ml-auto shrink-0">
+          <Plus className="h-5 w-5" />
+          新建任务
+        </Button>
       </div>
 
       {isLoading ? (
@@ -242,6 +252,8 @@ export default function TaskWall() {
           ))}
         </div>
       )}
+
+      <TaskCreateModal open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   );
 }

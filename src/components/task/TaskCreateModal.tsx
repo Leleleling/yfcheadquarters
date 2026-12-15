@@ -12,7 +12,7 @@ import { Button } from '../ui/Button';
 import { TASK_TYPE_OPTIONS, type Group, type Profile, type TaskType, type TaskWithRelations } from '../../types/database';
 import { cn } from '../ui/cn';
 
-type AssignMode = 'group' | 'user';
+type AssignMode = 'self' | 'group' | 'user';
 
 /** ISO 时间转为 datetime-local 输入框所需的本地时间字符串 */
 function toLocalInput(iso: string): string {
@@ -57,7 +57,8 @@ export function TaskCreateModal({
       setType('剪辑');
       setDeadline('');
       setNotes(prefill?.notes ?? '');
-      setAssignMode('group');
+      // 普通组员默认给自己建单；管理员/组长默认建组任务
+      setAssignMode(isAdmin(profile) ? 'group' : 'self');
       setTargetGroup('');
       setTargetUser('');
     }
@@ -91,6 +92,8 @@ export function TaskCreateModal({
 
   const admin = isAdmin(profile);
   const myGroupId = profile?.group_id ?? null;
+  // 只有管理员/组长可以把任务指派给别人或组；普通成员仅可自建
+  const canAssignOthers = admin || profile?.role === 'L2_leader';
   // L2 组长仅限本组：组选项只剩本组，个人候选只剩本组成员
   const groupOptions = admin ? groups : groups.filter((g) => g.id === myGroupId);
   const userCandidates = admin ? profiles : profiles.filter((p) => p.group_id === myGroupId);
@@ -102,7 +105,9 @@ export function TaskCreateModal({
       return;
     }
     const finalTargetGroupId = assignMode === 'group' ? (targetGroup || null) : null;
-    const finalTargetUserId = assignMode === 'user' ? (targetUser || null) : null;
+    // self = 自己给自己建单：负责人写本人，任务在任务墙正常显示并带「自建」标记
+    const finalTargetUserId =
+      assignMode === 'self' ? profile.id : assignMode === 'user' ? (targetUser || null) : null;
     setSubmitting(true);
     try {
       if (editing && editTask) {
@@ -153,7 +158,7 @@ export function TaskCreateModal({
       open={open}
       onClose={onClose}
       title={editing ? '编辑任务' : '新建任务'}
-      subtitle={editing ? '修改任务信息后保存' : admin ? '可分配给全员 / 任意组' : '组长仅限本组'}
+      subtitle={editing ? '修改任务信息后保存' : admin ? '可分配给全员 / 任意组 / 指定个人' : '默认给自己建单，组长可分配本组'}
     >
       <div className="space-y-4">
         <div>
@@ -187,11 +192,27 @@ export function TaskCreateModal({
             <button
               type="button"
               onClick={() => {
-                setAssignMode('group');
+                setAssignMode('self');
                 setTargetUser('');
+                setTargetGroup('');
               }}
               className={cn(
                 'flex-1 rounded-lg border px-3 py-2 text-sm',
+                assignMode === 'self' ? 'border-brand bg-brand-soft text-brand-deep' : 'border-black/10 text-gray-600'
+              )}
+            >
+              我自己
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAssignMode('group');
+                setTargetUser('');
+              }}
+              disabled={!canAssignOthers}
+              title={canAssignOthers ? undefined : '仅组长或管理员可指派给组'}
+              className={cn(
+                'flex-1 rounded-lg border px-3 py-2 text-sm disabled:opacity-40',
                 assignMode === 'group' ? 'border-brand bg-brand-soft text-brand-deep' : 'border-black/10 text-gray-600'
               )}
             >
@@ -203,15 +224,26 @@ export function TaskCreateModal({
                 setAssignMode('user');
                 setTargetGroup('');
               }}
+              disabled={!canAssignOthers || (!admin && myGroupId === null)}
+              title={canAssignOthers ? undefined : '仅组长或管理员可指派给他人'}
               className={cn(
-                'flex-1 rounded-lg border px-3 py-2 text-sm',
+                'flex-1 rounded-lg border px-3 py-2 text-sm disabled:opacity-40',
                 assignMode === 'user' ? 'border-brand bg-brand-soft text-brand-deep' : 'border-black/10 text-gray-600'
               )}
             >
               指派给个人
             </button>
           </div>
-          {assignMode === 'group' ? (
+          {!canAssignOthers && (
+            <p className="mb-2 text-xs text-gray-400">
+              你可以给自己创建任务；需要指派给他人或全组，请找组长或管理员。
+            </p>
+          )}
+          {assignMode === 'self' ? (
+            <p className="rounded-lg bg-black/[0.03] px-3 py-2 text-xs text-gray-500 dark:bg-white/5">
+              任务负责人是你自己，创建后在任务墙标记「自建」，可正常点完成与申请延期。
+            </p>
+          ) : assignMode === 'group' ? (
             <select
               className={selectClass}
               value={targetGroup}
