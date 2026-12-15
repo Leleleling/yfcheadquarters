@@ -13,6 +13,7 @@ import {
   type TaskDueInfo,
 } from '../hooks/queries/useNotifications';
 import { cn } from '../components/ui/cn';
+import { deriveColor, COLOR_META } from '../lib/deriveColor';
 import { formatDueShort } from '../lib/format';
 import type { AppNotification, NotificationType } from '../types/database';
 
@@ -172,6 +173,7 @@ function buildGroups(list: AppNotification[]): NotifGroup[] {
 function GroupCard({
   group,
   meId,
+  myGroupId,
   expanded,
   onToggle,
   onOpenItem,
@@ -180,6 +182,7 @@ function GroupCard({
 }: {
   group: NotifGroup;
   meId: string;
+  myGroupId: string | null;
   expanded: boolean;
   onToggle: () => void;
   onOpenItem: (n: AppNotification) => void;
@@ -191,6 +194,19 @@ function GroupCard({
   const p = latest.payload ?? {};
   const extra = group.items.length - 1;
   const due = resolveDue(group, dueMap);
+  // 圆点用任务分配关系色（与任务墙一致）；查不到任务时退回通知类型色
+  const info = group.taskId ? dueMap?.get(group.taskId) : undefined;
+  const dotCls = info
+    ? COLOR_META[
+        deriveColor({
+          targetUserId: info.target_user_id,
+          targetGroupId: info.target_group_id,
+          targetUserGroupId: info.target_user_group_id,
+          meId,
+          myGroupId,
+        })
+      ].bar
+    : (meta?.dot ?? 'bg-gray-400');
 
   return (
     <div
@@ -207,7 +223,20 @@ function GroupCard({
         >
           <div className="flex items-center gap-2">
             <span
-              className={cn('h-2 w-2 shrink-0 rounded-full', meta?.dot ?? 'bg-gray-400')}
+              className={cn('h-2 w-2 shrink-0 rounded-full', dotCls)}
+              title={
+                info
+                  ? COLOR_META[
+                      deriveColor({
+                        targetUserId: info.target_user_id,
+                        targetGroupId: info.target_group_id,
+                        targetUserGroupId: info.target_user_group_id,
+                        meId,
+                        myGroupId,
+                      })
+                    ].label
+                  : (meta?.label ?? latest.type)
+              }
             />
             <span
               className="min-w-0 flex-1 truncate font-semibold tp-text"
@@ -336,9 +365,9 @@ export default function Notifications() {
     return () => clearInterval(t);
   }, []);
 
-  const unread = list.filter((n) => !n.read).length;
-
   const groups = useMemo(() => buildGroups(list), [list]);
+  // 顶部计数按「卡片」口径：同一任务的多条动态合并成一张卡，只算 1
+  const unreadCards = groups.filter((g) => g.hasUnread).length;
   const cutoff = Date.now() - SEVEN_DAYS;
   const active = groups.filter((g) => g.hasUnread || g.lastTs >= cutoff);
   const older = groups.filter((g) => !g.hasUnread && g.lastTs < cutoff);
@@ -369,6 +398,7 @@ export default function Notifications() {
       key={g.key}
       group={g}
       meId={profile?.id ?? ''}
+      myGroupId={profile?.group_id ?? null}
       expanded={expanded.has(g.key)}
       onToggle={() => toggleGroup(g)}
       onOpenItem={openItem}
@@ -383,13 +413,13 @@ export default function Notifications() {
         <div>
           <h2 className="text-xl font-bold tp-text">通知</h2>
           <p className="text-sm tp-muted">
-            {unread > 0 ? `${unread} 条未读` : '没有未读通知'}
+            {unreadCards > 0 ? `${unreadCards} 条未读` : '没有未读通知'}
           </p>
         </div>
         <button
           type="button"
           onClick={() => markAll.mutate()}
-          disabled={!unread}
+          disabled={!unreadCards}
           className="rounded-lg px-3 py-2 text-sm font-medium text-brand hover:bg-brand/5 disabled:opacity-40"
         >
           全部标为已读

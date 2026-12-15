@@ -20,10 +20,14 @@ export function useNotifications() {
   });
 }
 
-/** 任务截止日期速查表：通知卡片据此算逾期/倒计时（payload 里不一定带 due_at）。 */
+/** 任务关系速查表：通知卡片据此算倒计时，并按任务墙同一规则派生颜色。 */
 export interface TaskDueInfo {
   due_at: string | null;
   status: 'open' | 'done';
+  target_user_id: string | null;
+  target_group_id: string | null;
+  /** 被指派个人所在组 id；指派给组时为 null */
+  target_user_group_id: string | null;
 }
 
 export function useTaskDueMap() {
@@ -31,17 +35,38 @@ export function useTaskDueMap() {
     queryKey: ['task-due-map'],
     staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('tasks')
-        .select('id, due_at, status');
-      if (error) throw error;
+      // 不用嵌套关联查询（外键名未知会整体报错），改为 tasks + profiles 两条轻量查询在内存拼组别
+      const [tasksRes, profilesRes] = await Promise.all([
+        supabase.from('tasks').select('id, due_at, status, target_user_id, target_group_id'),
+        supabase.from('profiles').select('id, group_id'),
+      ]);
+      if (tasksRes.error) throw tasksRes.error;
+      if (profilesRes.error) throw profilesRes.error;
+
+      const groupByUser = new Map<string, string | null>(
+        ((profilesRes.data ?? []) as Array<{ id: string; group_id: string | null }>).map((p) => [
+          p.id,
+          p.group_id,
+        ]),
+      );
+
       const map = new Map<string, TaskDueInfo>();
-      for (const t of (data ?? []) as Array<{
+      for (const t of (tasksRes.data ?? []) as Array<{
         id: string;
         due_at: string | null;
         status: 'open' | 'done';
+        target_user_id: string | null;
+        target_group_id: string | null;
       }>) {
-        map.set(t.id, { due_at: t.due_at, status: t.status });
+        map.set(t.id, {
+          due_at: t.due_at,
+          status: t.status,
+          target_user_id: t.target_user_id,
+          target_group_id: t.target_group_id,
+          target_user_group_id: t.target_user_id
+            ? (groupByUser.get(t.target_user_id) ?? null)
+            : null,
+        });
       }
       return map;
     },
