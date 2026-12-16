@@ -6,22 +6,22 @@ export default {
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#C96A5E',
-          soft: '#F9EDE6',
-          deep: '#A65146',
+          DEFAULT: '#D9584C',
+          soft: '#FCEDEA',
+          deep: '#B2413A',
         },
-        // 暖灰阶：整体替换冷灰，避免页面偏冷清
+        // 暖灰阶：采用 Tailwind stone 系（中性偏暖，不泛黄），避免沙尘感
         gray: {
-          50: '#FBF9F6',
-          100: '#F5F1EB',
-          200: '#E9E2D8',
-          300: '#D8CEC0',
-          400: '#B5A99B',
-          500: '#968A7C',
-          600: '#7B6F62',
-          700: '#62584D',
-          800: '#4C443B',
-          900: '#352F29',
+          50: '#FAFAF9',
+          100: '#F5F5F4',
+          200: '#E7E5E4',
+          300: '#D6D3D1',
+          400: '#A8A29E',
+          500: '#78716C',
+          600: '#57534E',
+          700: '#44403C',
+          800: '#292524',
+          900: '#1C1917',
         },
         sun: {
           DEFAULT: '#F5A623',
@@ -51,8 +51,8 @@ export default {
         ],
       },
       boxShadow: {
-        soft: '0 10px 32px -18px rgba(107, 78, 58, 0.20)',
-        lift: '0 18px 48px -20px rgba(201, 106, 94, 0.30)',
+        soft: '0 10px 32px -18px rgba(28, 25, 23, 0.14)',
+        lift: '0 18px 48px -20px rgba(217, 88, 76, 0.26)',
       },
       borderRadius: {
         card: '0.875rem',

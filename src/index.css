@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --tp-bg: #f7f3ee;
-  --tp-surface: #fffdfa;
-  --tp-text: #352f29;
-  --tp-muted: #8a7d70;
-  --tp-border: rgba(107, 78, 58, 0.11);
+  --tp-bg: #f7f6f4;
+  --tp-surface: #ffffff;
+  --tp-text: #1c1917;
+  --tp-muted: #78716c;
+  --tp-border: rgba(28, 25, 23, 0.08);
   color-scheme: light;
 }
 
@@ -42,7 +42,7 @@
   }
 
   ::selection {
-    background-color: rgba(201, 106, 94, 0.24);
+    background-color: rgba(217, 88, 76, 0.2);
   }
 
   ::-webkit-scrollbar {

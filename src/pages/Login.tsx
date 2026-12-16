@@ -50,7 +50,7 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F9FAFB] px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--tp-bg)] px-4">
       <div className="mb-8 text-center">
         <Logo className="mx-auto mb-3 h-14 w-14" />
         <h1 className="text-2xl font-bold tracking-tight text-gray-900">YFC 任务台</h1>

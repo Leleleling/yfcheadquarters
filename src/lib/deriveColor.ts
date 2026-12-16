@@ -39,8 +39,8 @@ export const COLOR_ORDER: Record<TaskColor, number> = {
 };
 
 export const COLOR_META: Record<TaskColor, { bar: string; label: string; soft: string }> = {
-  red: { bar: 'bg-[#C96A5E]', soft: 'bg-[#C96A5E]/12 text-[#A65146]', label: '指派给我' },
-  blue: { bar: 'bg-[#6E9BC4]', soft: 'bg-[#6E9BC4]/12 text-[#4E7BA6]', label: '集体任务（全员/本组）' },
-  green: { bar: 'bg-[#5A9E7A]', soft: 'bg-[#5A9E7A]/12 text-[#3E7C5E]', label: '组内同事的任务' },
-  gray: { bar: 'bg-[#A79C8E]', soft: 'bg-[#A79C8E]/15 text-[#7B6F62]', label: '其他组的任务' },
+  red: { bar: 'bg-[#D9584C]', soft: 'bg-[#D9584C]/10 text-[#B2413A]', label: '指派给我' },
+  blue: { bar: 'bg-[#4F86C6]', soft: 'bg-[#4F86C6]/10 text-[#3A6CA8]', label: '集体任务（全员/本组）' },
+  green: { bar: 'bg-[#4E9A7C]', soft: 'bg-[#4E9A7C]/10 text-[#377A5F]', label: '组内同事的任务' },
+  gray: { bar: 'bg-[#A8A29E]', soft: 'bg-[#A8A29E]/15 text-[#78716C]', label: '其他组的任务' },
 };

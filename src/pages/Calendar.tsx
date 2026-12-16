@@ -74,7 +74,7 @@ function TaskChip({
         className={cn(
           'min-w-0 flex-1 truncate font-medium',
           done && 'line-through',
-          overdue && 'font-semibold text-[#C0392F]',
+          overdue && 'font-semibold text-[#B2413A]',
         )}
       >
         {task.title}
@@ -431,7 +431,7 @@ export default function Calendar() {
       {drawerTask && (
         <>
           <div className="fixed inset-0 z-30 bg-black/40" onClick={() => setDrawerId(null)} />
-          <aside className="fixed right-0 top-0 z-40 flex h-full w-full max-w-md flex-col overflow-y-auto bg-[#F9FAFB] p-4 shadow-2xl">
+          <aside className="fixed right-0 top-0 z-40 flex h-full w-full max-w-md flex-col overflow-y-auto bg-[var(--tp-bg)] p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-base font-semibold text-gray-800">任务详情</h3>
               <button
