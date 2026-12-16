@@ -63,17 +63,18 @@ function TaskChip({
       onClick={() => onOpen(task.id)}
       title={`${task.title} · 截止 ${formatDateTime(task.due_at)}`}
       className={cn(
-        'flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] leading-tight hover:bg-black/5',
+        'flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] leading-tight hover:brightness-95',
+        COLOR_META[color].soft,
         done && 'opacity-55',
       )}
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', COLOR_META[color].bar)} />
-      <span className="shrink-0 tabular-nums text-gray-400">{format(new Date(task.due_at), 'HH:mm')}</span>
+      <span className="shrink-0 tabular-nums opacity-60">{format(new Date(task.due_at), 'HH:mm')}</span>
       <span
         className={cn(
           'min-w-0 flex-1 truncate font-medium',
           done && 'line-through',
-          overdue ? 'text-red-600' : 'text-gray-700',
+          overdue && 'font-semibold text-[#C0392F]',
         )}
       >
         {task.title}
@@ -325,7 +326,8 @@ export default function Calendar() {
                   className={cn(
                     'flex min-h-[104px] flex-col border-b border-r tp-border p-1.5',
                     !inMonth && 'bg-black/[0.02]',
-                    isToday(d) && 'bg-brand-soft/40',
+                    inMonth && (d.getDay() === 0 || d.getDay() === 6) && 'bg-black/[0.015]',
+                    isToday(d) && 'bg-brand-soft/70',
                   )}
                 >
                   <div className="mb-1 flex items-center justify-between">

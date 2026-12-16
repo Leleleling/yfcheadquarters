@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  --tp-bg: #f9fafb;
+  --tp-bg: #f6f5f3;
   --tp-surface: #ffffff;
   --tp-text: #111827;
   --tp-muted: #6b7280;
@@ -42,7 +42,7 @@
   }
 
   ::selection {
-    background-color: rgba(229, 72, 77, 0.22);
+    background-color: rgba(208, 90, 97, 0.22);
   }
 
   ::-webkit-scrollbar {

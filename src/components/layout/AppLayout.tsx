@@ -4,7 +4,7 @@ import { Topbar } from './Topbar';
 
 export function AppLayout() {
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F9FAFB]">
+    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--tp-bg)' }}>
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar />

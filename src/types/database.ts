@@ -152,10 +152,10 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 export const TIME_STATUS_COLOR: Record<TimeStatus, string> = {
-  特别忙: '#E5484D',
-  比较忙: '#F5A623',
-  有时间: '#22C55E',
-  空闲: '#3B82F6',
+  特别忙: '#D26066',
+  比较忙: '#E0A23C',
+  有时间: '#3FA37C',
+  空闲: '#5B8FD6',
 };
 
 export const TASK_TYPE_OPTIONS: TaskType[] = ['剪辑', '配音', '脚本', '审核'];

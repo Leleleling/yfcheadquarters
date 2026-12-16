@@ -6,9 +6,9 @@ export default {
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#E5484D',
-          soft: '#FDECEC',
-          deep: '#B9373C',
+          DEFAULT: '#D05A61',
+          soft: '#F8EDEF',
+          deep: '#A8434A',
         },
         sun: {
           DEFAULT: '#F5A623',
@@ -39,7 +39,7 @@ export default {
       },
       boxShadow: {
         soft: '0 10px 32px -16px rgba(17, 24, 39, 0.24)',
-        lift: '0 18px 48px -20px rgba(229, 72, 77, 0.42)',
+        lift: '0 18px 48px -20px rgba(208, 90, 97, 0.32)',
       },
       borderRadius: {
         card: '0.875rem',
