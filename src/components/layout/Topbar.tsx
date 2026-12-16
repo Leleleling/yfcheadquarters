@@ -6,6 +6,7 @@ import { ROLE_LABEL } from '../../types/database';
 
 const PAGE_TITLES: Record<string, string> = {
   '/': '任务墙',
+  '/calendar': '日历',
   '/chat': '即时通讯',
   '/notifications': '通知',
   '/admin': '管理面板',

@@ -28,6 +28,7 @@ export function TaskCreateModal({
   prefill,
   assignTarget,
   onCreated,
+  defaultDueAt,
 }: {
   open: boolean;
   onClose: () => void;
@@ -38,6 +39,8 @@ export function TaskCreateModal({
   assignTarget?: Profile | null;
   /** 创建成功后回调，参数为新任务 id（启发箱回写立项状态用）。 */
   onCreated?: (taskId: string) => void;
+  /** 新建模式预填的截止日期（日历页点某天新建时带入，ISO 字符串）。 */
+  defaultDueAt?: string | null;
 }) {
   const { profile } = useAuth();
   const qc = useQueryClient();
@@ -59,7 +62,7 @@ export function TaskCreateModal({
       // 从人员页面「分配任务」进入：预选该成员为负责人
       setTitle(prefill?.title ?? '');
       setType('剪辑');
-      setDeadline('');
+      setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : '');
       setNotes(prefill?.notes ?? '');
       setAssignMode('user');
       setTargetGroup('');
@@ -67,14 +70,14 @@ export function TaskCreateModal({
     } else {
       setTitle(prefill?.title ?? '');
       setType('剪辑');
-      setDeadline('');
+      setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : '');
       setNotes(prefill?.notes ?? '');
       // 普通组员默认给自己建单；管理员/组长默认建组任务
       setAssignMode(isAdmin(profile) ? 'group' : 'self');
       setTargetGroup('');
       setTargetUser('');
     }
-  }, [open, editTask, prefill, assignTarget]);
+  }, [open, editTask, prefill, assignTarget, defaultDueAt]);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<TaskType>('剪辑');
   const [deadline, setDeadline] = useState('');
