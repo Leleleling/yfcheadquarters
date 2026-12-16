@@ -42,7 +42,7 @@ export function ReactionBar({ task }: { task: TaskWithRelations }) {
         ＋
       </button>
       {open && (
-        <div className="flex gap-1 rounded-full bg-white p-1 shadow-lift ring-1 ring-black/5">
+        <div className="flex gap-1 rounded-full bg-[var(--tp-surface)] p-1 shadow-lift ring-1 ring-black/5">
           {QUICK_EMOJIS.map((e) => (
             <button
               key={e}

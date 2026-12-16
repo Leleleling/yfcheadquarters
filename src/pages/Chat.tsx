@@ -65,7 +65,7 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex h-full overflow-hidden rounded-2xl border border-black/5 bg-white">
+    <div className="flex h-full overflow-hidden rounded-2xl border border-black/5 bg-[var(--tp-surface)]">
       <ConversationList conversations={conversations} selectedKey={activeKey} onSelect={setSelected} />
       {activeKey ? (
         <ChatWindow

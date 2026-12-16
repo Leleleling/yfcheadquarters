@@ -53,7 +53,7 @@ function IdeaCard({
   const mine = idea.author_id === meId;
 
   return (
-    <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+    <div className="rounded-2xl border border-black/5 bg-[var(--tp-surface)] p-4 shadow-sm">
       <div className="mb-2 flex items-center gap-2">
         <UserAvatar
           user={
@@ -229,7 +229,7 @@ export default function Ideas() {
           rows={3}
           maxLength={2000}
           placeholder="有什么点子、需求或改进想法？写下来投进箱子…（2~2000字）"
-          className="w-full resize-none rounded-lg border border-black/10 bg-white p-3 text-sm outline-none focus:border-brand"
+          className="w-full resize-none rounded-lg border border-black/10 bg-[var(--tp-surface)] p-3 text-sm outline-none focus:border-brand"
         />
         <div className="mt-2 flex items-center justify-between">
           <span className="text-xs text-gray-400">{draft.length} / 2000</span>

@@ -246,7 +246,7 @@ export default function Calendar() {
               onClick={() => setView(v)}
               className={cn(
                 'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-                view === v ? 'bg-white text-brand shadow-sm' : 'text-gray-500 hover:text-brand',
+                view === v ? 'bg-[var(--tp-surface)] text-brand shadow-sm' : 'text-gray-500 hover:text-brand',
               )}
             >
               {VIEW_LABELS[v]}视图
@@ -308,7 +308,7 @@ export default function Calendar() {
       {isLoading ? (
         <div className="py-20 text-center text-gray-400">加载中…</div>
       ) : view === 'month' ? (
-        <div className="tp-surface tp-border overflow-hidden rounded-xl border bg-white">
+        <div className="tp-surface tp-border overflow-hidden rounded-xl border bg-[var(--tp-surface)]">
           <div className="grid grid-cols-7 border-b tp-border bg-black/[0.02]">
             {WEEK_LABELS.map((w) => (
               <div key={w} className="px-2 py-2 text-center text-xs font-medium text-gray-500">
@@ -359,7 +359,7 @@ export default function Calendar() {
           </div>
         </div>
       ) : view === 'week' ? (
-        <div className="tp-surface tp-border overflow-hidden rounded-xl border bg-white">
+        <div className="tp-surface tp-border overflow-hidden rounded-xl border bg-[var(--tp-surface)]">
           <div className="grid grid-cols-7 border-b tp-border">
             {weekDays.map((d) => (
               <button

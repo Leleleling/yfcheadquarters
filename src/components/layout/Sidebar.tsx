@@ -23,7 +23,7 @@ export function Sidebar() {
     : NAV_ITEMS;
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-black/5 bg-white p-4">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-black/5 bg-[var(--tp-surface)] p-4">
       <div className="mb-6 flex items-center gap-2 px-2">
         <Logo className="h-9 w-9" />
         <span className="text-base font-bold tracking-tight">YFC 任务台</span>

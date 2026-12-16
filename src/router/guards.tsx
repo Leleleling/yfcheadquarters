@@ -19,7 +19,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         <div className="flex gap-3">
           <button
             onClick={() => void refreshProfile()}
-            className="rounded-lg border border-black/10 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-black/5"
+            className="rounded-lg border border-black/10 bg-[var(--tp-surface)] px-4 py-2 text-sm font-medium text-gray-600 hover:bg-black/5"
           >
             重试
           </button>

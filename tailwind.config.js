@@ -6,9 +6,22 @@ export default {
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#D05A61',
-          soft: '#F8EDEF',
-          deep: '#A8434A',
+          DEFAULT: '#C96A5E',
+          soft: '#F9EDE6',
+          deep: '#A65146',
+        },
+        // 暖灰阶：整体替换冷灰，避免页面偏冷清
+        gray: {
+          50: '#FBF9F6',
+          100: '#F5F1EB',
+          200: '#E9E2D8',
+          300: '#D8CEC0',
+          400: '#B5A99B',
+          500: '#968A7C',
+          600: '#7B6F62',
+          700: '#62584D',
+          800: '#4C443B',
+          900: '#352F29',
         },
         sun: {
           DEFAULT: '#F5A623',
@@ -38,8 +51,8 @@ export default {
         ],
       },
       boxShadow: {
-        soft: '0 10px 32px -16px rgba(17, 24, 39, 0.24)',
-        lift: '0 18px 48px -20px rgba(208, 90, 97, 0.32)',
+        soft: '0 10px 32px -18px rgba(107, 78, 58, 0.20)',
+        lift: '0 18px 48px -20px rgba(201, 106, 94, 0.30)',
       },
       borderRadius: {
         card: '0.875rem',

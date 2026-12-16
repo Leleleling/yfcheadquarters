@@ -10,7 +10,7 @@ interface ConversationListProps {
 
 export function ConversationList({ conversations, selectedKey, onSelect }: ConversationListProps) {
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white">
+    <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-[var(--tp-surface)]">
       <div className="border-b border-black/5 px-4 py-3 text-sm font-semibold text-gray-700">会话</div>
       <div className="flex-1 overflow-y-auto p-2">
         {conversations.map((c) => (

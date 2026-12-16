@@ -25,7 +25,7 @@ export function Topbar() {
   }
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-black/5 bg-white px-6">
+    <header className="flex h-16 shrink-0 items-center justify-between border-b border-black/5 bg-[var(--tp-surface)] px-6">
       <h1 className="text-lg font-bold tracking-tight text-gray-900">{title}</h1>
       {profile && (
         <div className="flex items-center gap-3">

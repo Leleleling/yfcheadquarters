@@ -143,7 +143,7 @@ export function MessageInput({
   }
 
   return (
-    <div className="relative border-t border-black/5 bg-white p-3">
+    <div className="relative border-t border-black/5 bg-[var(--tp-surface)] p-3">
       {pendingFile && (
         <div className="mb-2 flex items-center gap-2 rounded-xl bg-black/5 px-3 py-2">
           <span className="text-sm text-gray-700">
@@ -160,7 +160,7 @@ export function MessageInput({
         </div>
       )}
       {mentionOpen && mentionMatches.length > 0 && (
-        <div className="absolute bottom-full left-3 mb-1 w-56 overflow-hidden rounded-xl bg-white shadow-lift ring-1 ring-black/5">
+        <div className="absolute bottom-full left-3 mb-1 w-56 overflow-hidden rounded-xl bg-[var(--tp-surface)] shadow-lift ring-1 ring-black/5">
           {mentionMatches.map((m) => (
             <button
               key={m.id}
@@ -177,7 +177,7 @@ export function MessageInput({
         </div>
       )}
       {showEmoji && (
-        <div className="absolute bottom-full left-3 mb-1 flex gap-1 rounded-xl bg-white p-1 shadow-lift ring-1 ring-black/5">
+        <div className="absolute bottom-full left-3 mb-1 flex gap-1 rounded-xl bg-[var(--tp-surface)] p-1 shadow-lift ring-1 ring-black/5">
           {QUICK_EMOJIS.map((em) => (
             <button
               key={em}

@@ -29,7 +29,7 @@ export function MessageBubble({ message, sender, meId }: MessageBubbleProps) {
       <div
         className={cn(
           'max-w-[72%] rounded-2xl px-3 py-2 text-sm shadow-sm',
-          mine ? 'bg-brand text-white' : 'bg-white text-gray-800',
+          mine ? 'bg-brand text-white' : 'bg-[var(--tp-surface)] text-gray-800',
         )}
       >
         {message.content_type === 'text' || message.content_type === 'emoji' ? (

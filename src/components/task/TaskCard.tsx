@@ -72,7 +72,7 @@ export function TaskCard({
     <div
       id={`task-card-${task.id}`}
       className={cn(
-        'relative flex flex-col rounded-2xl border border-black/5 bg-white p-4 shadow-sm',
+        'relative flex flex-col rounded-2xl border border-black/5 bg-[var(--tp-surface)] p-4 shadow-sm',
         task.status === 'done' && 'opacity-70',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
@@ -182,7 +182,7 @@ export function TaskCard({
         {canChangeTaskDeadline && (
           <button
             onClick={openDeadlineModal}
-            className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-black/5"
+            className="rounded-lg border border-black/10 bg-[var(--tp-surface)] px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-black/5"
           >
             改截止
           </button>
