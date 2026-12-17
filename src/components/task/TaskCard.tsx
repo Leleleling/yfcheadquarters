@@ -24,6 +24,7 @@ export function TaskCard({
   pinned,
   onTogglePin,
   highlight,
+  profilesById,
 }: {
   task: TaskWithRelations;
   me: Profile;
@@ -31,6 +32,8 @@ export function TaskCard({
   onTogglePin?: () => void;
   /** 通知点击跳转定位：显示闪烁高亮环。 */
   highlight?: boolean;
+  /** 可选：成员 id→资料，用于表情鼓励显示是谁点的。 */
+  profilesById?: Map<string, Profile>;
 }) {
   const color = useMemo(
     () =>
@@ -217,7 +220,7 @@ export function TaskCard({
         )}
       </div>
 
-      <ReactionBar task={task} />
+      <ReactionBar task={task} profilesById={profilesById} />
 
       <Modal
         open={deadlineOpen}

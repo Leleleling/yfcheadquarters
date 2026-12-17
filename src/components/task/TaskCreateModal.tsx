@@ -158,6 +158,7 @@ export function TaskCreateModal({
         if (created?.id) onCreated?.(created.id);
       }
       void qc.invalidateQueries({ queryKey: ['tasks'] });
+      void qc.invalidateQueries({ queryKey: ['task-due-map'] });
       onClose();
     } catch (e) {
       toast.error(`${editing ? '更新' : '创建'}任务失败：` + (e instanceof Error ? e.message : String(e)));

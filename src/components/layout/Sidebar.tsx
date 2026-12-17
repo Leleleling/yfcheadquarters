@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { LayoutGrid, CalendarDays, MessagesSquare, Bell, Shield, Settings, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useUnreadNotificationCount } from '../../hooks/queries/useNotifications';
 import { Logo } from '../common/Logo';
 import { isAdmin } from '../../lib/rbac';
 import { cn } from '../ui/cn';
@@ -17,6 +18,7 @@ const NAV_ITEMS = [
 export function Sidebar() {
   const { profile } = useAuth();
   const showAdminLink = isAdmin(profile);
+  const unreadCount = useUnreadNotificationCount();
 
   const items = showAdminLink
     ? [...NAV_ITEMS.slice(0, 4), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(4)]
@@ -43,8 +45,23 @@ export function Sidebar() {
               )
             }
           >
-            <item.icon className="h-5 w-5" />
-            {item.label}
+            {({ isActive }) => (
+              <>
+                <item.icon className="h-5 w-5" />
+                {item.label}
+                {item.to === '/notifications' && unreadCount > 0 && (
+                  <span
+                    className={cn(
+                      'ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none',
+                      isActive ? 'bg-white/25 text-white' : 'bg-brand text-white',
+                    )}
+                    title={`${unreadCount} 条未读通知`}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

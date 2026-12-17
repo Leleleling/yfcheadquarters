@@ -25,11 +25,32 @@ export default function TaskWall() {
   const focusId = searchParams.get('focus');
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
+  const { data, isLoading } = useQuery({
+    queryKey: ['tasks'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('tasks').select('*').order('due_at', { ascending: true });
+      if (error) throw error;
+      return data as Task[];
+    },
+  });
+
   useEffect(() => {
-    if (!focusId) return;
+    if (!focusId || !data) return;
+    const target = data.find((t) => t.id === focusId);
+    if (!target) {
+      // 任务已被删除：清掉参数，避免一直等待
+      const next = new URLSearchParams(searchParams);
+      next.delete('focus');
+      setSearchParams(next, { replace: true });
+      return;
+    }
     setSearch('');
     setCat('all');
-    setScope('all');
+    // 已完成超过 5 天的任务默认隐藏：若跳转目标是这种任务，自动切到「已完成的全部」
+    const oldDone =
+      target.status === 'done' &&
+      (!target.completed_at || Date.now() - new Date(target.completed_at).getTime() > 5 * 86_400_000);
+    setScope(oldDone ? 'done' : 'all');
     let tries = 0;
     const iv = setInterval(() => {
       tries += 1;
@@ -48,16 +69,7 @@ export default function TaskWall() {
     }, 100);
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusId]);
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['tasks'],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('tasks').select('*').order('due_at', { ascending: true });
-      if (error) throw error;
-      return data as Task[];
-    },
-  });
+  }, [focusId, data]);
 
   const { data: profiles = [] } = useQuery({
     queryKey: ['profiles'],
@@ -249,6 +261,7 @@ export default function TaskWall() {
               pinned={isPinned(task.id)}
               onTogglePin={() => toggle(task.id)}
               highlight={highlightId === task.id}
+              profilesById={profilesById}
             />
           ))}
         </div>

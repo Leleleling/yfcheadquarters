@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
-import type { TaskType } from '../../types/database';
+import type { Reaction, TaskType } from '../../types/database';
 
 export interface UpdateTaskInput {
   taskId: string;
@@ -15,7 +15,11 @@ export interface UpdateTaskInput {
 
 function useInvalidateTasks() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: ['tasks'] });
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['tasks'] });
+    // 通知卡片依赖任务当前截止/状态/归属，任务变动后同步失效
+    void qc.invalidateQueries({ queryKey: ['task-due-map'] });
+  };
 }
 
 function errMsg(e: unknown): string {
@@ -105,6 +109,7 @@ export function useUpdateTask() {
       invalidate();
       toast.success('任务已更新');
     },
+    onError: (e) => toast.error(errMsg(e)),
   });
 }
 
@@ -147,14 +152,49 @@ export function useToggleReaction() {
       if (existing) {
         const { error } = await supabase.from('reactions').delete().eq('id', existing.id);
         if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('reactions')
-          .insert({ task_id: taskId, user_id: userId, emoji });
-        if (error) throw error;
+        return { added: false, emoji };
       }
+      const { error } = await supabase
+        .from('reactions')
+        .insert({ task_id: taskId, user_id: userId, emoji });
+      if (error) throw error;
+      return { added: true, emoji };
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
-    onError: (e) => toast.error(errMsg(e)),
+    // 乐观更新：点击后立即显示/取消，不用等网络往返
+    onMutate: async ({ taskId, emoji, userId }) => {
+      await qc.cancelQueries({ queryKey: ['reactions'] });
+      const prev = qc.getQueryData<Reaction[]>(['reactions']);
+      if (prev) {
+        const existing = prev.find(
+          (r) => r.task_id === taskId && r.user_id === userId && r.emoji === emoji,
+        );
+        const next = existing
+          ? prev.filter((r) => r !== existing)
+          : [
+              ...prev,
+              {
+                id: `optimistic-${taskId}-${userId}-${emoji}`,
+                task_id: taskId,
+                user_id: userId,
+                emoji,
+                created_at: new Date().toISOString(),
+              },
+            ];
+        qc.setQueryData<Reaction[]>(['reactions'], next);
+      }
+      return { prev };
+    },
+    onError: (e, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData<Reaction[]>(['reactions'], ctx.prev);
+      toast.error(errMsg(e));
+    },
+    onSuccess: (res) => {
+      toast.success(res.added ? `已送出鼓励 ${res.emoji}` : '已取消鼓励');
+    },
+    onSettled: () => {
+      // 任务墙 / 日历的表情数据走独立的 ['reactions'] 查询，必须以服务端结果为准再刷新一次
+      void qc.invalidateQueries({ queryKey: ['reactions'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+    },
   });
 }

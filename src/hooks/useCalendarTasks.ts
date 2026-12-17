@@ -10,13 +10,15 @@ export interface CalendarFilters {
   search: string;
   cat: string;
   scope: string;
+  /** 需要强制保留的任务 id（通知跳转定位 / 抽屉打开中）：不受 5 天隐藏与筛选影响 */
+  keepId?: string | null;
 }
 
 /**
  * 日历视图的数据源：与任务墙使用完全相同的 queryKey 与筛选规则（共用缓存），
  * 只是排序改为「按截止日期先后」，便于按天归组。
  */
-export function useCalendarTasks({ search, cat, scope }: CalendarFilters) {
+export function useCalendarTasks({ search, cat, scope, keepId }: CalendarFilters) {
   const { profile } = useAuth();
   const { pinned, isPinned, toggle } = usePinnedTasks();
 
@@ -79,6 +81,7 @@ export function useCalendarTasks({ search, cat, scope }: CalendarFilters) {
   const tasks = useMemo(() => {
     if (!profile) return [] as TaskWithRelations[];
     const filtered = (data ?? []).filter((t) => {
+      if (keepId && t.id === keepId) return true;
       // 与任务墙一致：已完成超过 5 天的任务默认隐藏，除非范围选「已完成的全部」
       if (t.status === 'done' && scope !== 'done') {
         const completed = t.completed_at ? new Date(t.completed_at).getTime() : 0;
@@ -137,7 +140,7 @@ export function useCalendarTasks({ search, cat, scope }: CalendarFilters) {
       if (colorDiff !== 0) return colorDiff;
       return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
     });
-  }, [data, profiles, claimants, reactions, profile, cat, search, scope, pinned]);
+  }, [data, profiles, claimants, reactions, profile, cat, search, scope, pinned, keepId]);
 
-  return { tasks, isLoading, isPinned, togglePin: toggle };
+  return { tasks, isLoading, isPinned, togglePin: toggle, profilesById };
 }

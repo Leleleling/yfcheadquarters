@@ -1,6 +1,12 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import {
+  buildGroups,
+  filterRelevantNotifications,
+  type NotificationTaskInfo,
+} from '../../lib/notifications';
 import type { AppNotification } from '../../types/database';
 
 export function useNotifications() {
@@ -8,6 +14,8 @@ export function useNotifications() {
   return useQuery({
     queryKey: ['notifications', profile?.id],
     enabled: !!profile,
+    // 通知由后端触发器 / cron 写入：定时轮询，页面与侧边栏角标才能自动更新
+    refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('notifications')
@@ -21,19 +29,13 @@ export function useNotifications() {
 }
 
 /** 任务关系速查表：通知卡片据此算倒计时，并按任务墙同一规则派生颜色。 */
-export interface TaskDueInfo {
-  due_at: string | null;
-  status: 'open' | 'done';
-  target_user_id: string | null;
-  target_group_id: string | null;
-  /** 被指派个人所在组 id；指派给组时为 null */
-  target_user_group_id: string | null;
-}
+export type TaskDueInfo = NotificationTaskInfo;
 
 export function useTaskDueMap() {
   return useQuery({
     queryKey: ['task-due-map'],
     staleTime: 30_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       // 不用嵌套关联查询（外键名未知会整体报错），改为 tasks + profiles 两条轻量查询在内存拼组别
       const [tasksRes, profilesRes] = await Promise.all([
@@ -71,6 +73,18 @@ export function useTaskDueMap() {
       return map;
     },
   });
+}
+
+/** 侧边栏角标：与我相关且仍有未读的通知卡片数（与通知页顶部计数同一口径）。 */
+export function useUnreadNotificationCount(): number {
+  const { profile } = useAuth();
+  const { data: list = [] } = useNotifications();
+  const { data: dueMap } = useTaskDueMap();
+  return useMemo(() => {
+    if (!profile || !dueMap) return 0;
+    const visible = filterRelevantNotifications(list, dueMap, profile);
+    return buildGroups(visible).filter((g) => g.hasUnread).length;
+  }, [list, dueMap, profile]);
 }
 
 export function useMarkNotificationRead() {

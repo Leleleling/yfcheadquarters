@@ -101,7 +101,13 @@ export default function Calendar() {
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
-  const { tasks, isLoading, isPinned, togglePin } = useCalendarTasks({ search, cat, scope });
+  const { tasks, isLoading, isPinned, togglePin, profilesById } = useCalendarTasks({
+    search,
+    cat,
+    scope,
+    // 通知跳转 / 抽屉里的任务即使已完成超 5 天、或不符合当前筛选，也要保留显示
+    keepId: focusId ?? drawerId,
+  });
 
   const byDay = useMemo(() => {
     const m = new Map<string, TaskWithRelations[]>();
@@ -420,6 +426,7 @@ export default function Calendar() {
                   pinned={isPinned(task.id)}
                   onTogglePin={() => togglePin(task.id)}
                   highlight={highlightId === task.id}
+                  profilesById={profilesById}
                 />
               ))}
             </div>
@@ -449,6 +456,7 @@ export default function Calendar() {
               pinned={isPinned(drawerTask.id)}
               onTogglePin={() => togglePin(drawerTask.id)}
               highlight={highlightId === drawerTask.id}
+              profilesById={profilesById}
             />
             <button
               type="button"
