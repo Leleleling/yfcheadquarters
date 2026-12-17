@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { COLOR_ORDER, deriveColor } from '../lib/deriveColor';
-import { usePinnedTasks } from './usePinnedTasks';
 import type { Profile, Reaction, Task, TaskWithRelations } from '../types/database';
 
 export interface CalendarFilters {
@@ -20,7 +19,6 @@ export interface CalendarFilters {
  */
 export function useCalendarTasks({ search, cat, scope, keepId }: CalendarFilters) {
   const { profile } = useAuth();
-  const { pinned, isPinned, toggle } = usePinnedTasks();
 
   const { data, isLoading } = useQuery({
     queryKey: ['tasks'],
@@ -132,15 +130,22 @@ export function useCalendarTasks({ search, cat, scope, keepId }: CalendarFilters
         })
       ];
 
-    // 置顶优先 → 指派关系色 → 截止日期先后
+    // 未完成在前（指派关系色 → 截止日期先后）；已完成统一沉底（完成时间倒序）
     return enriched.sort((a, b) => {
-      const pinDiff = Number(pinned.includes(b.id)) - Number(pinned.includes(a.id));
-      if (pinDiff !== 0) return pinDiff;
+      const aDone = a.status === 'done' ? 1 : 0;
+      const bDone = b.status === 'done' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      if (aDone === 1) {
+        const ta = a.completed_at ? new Date(a.completed_at).getTime() : 0;
+        const tb = b.completed_at ? new Date(b.completed_at).getTime() : 0;
+        if (tb !== ta) return tb - ta;
+        return new Date(b.due_at).getTime() - new Date(a.due_at).getTime();
+      }
       const colorDiff = colorOf(a) - colorOf(b);
       if (colorDiff !== 0) return colorDiff;
       return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
     });
-  }, [data, profiles, claimants, reactions, profile, cat, search, scope, pinned, keepId]);
+  }, [data, profiles, claimants, reactions, profile, cat, search, scope, keepId]);
 
-  return { tasks, isLoading, isPinned, togglePin: toggle, profilesById };
+  return { tasks, isLoading, profilesById };
 }

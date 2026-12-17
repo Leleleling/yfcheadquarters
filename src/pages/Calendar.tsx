@@ -39,13 +39,11 @@ function TaskChip({
   task,
   meId,
   myGroupId,
-  pinned,
   onOpen,
 }: {
   task: TaskWithRelations;
   meId: string;
   myGroupId: string | null;
-  pinned: boolean;
   onOpen: (id: string) => void;
 }) {
   const color = deriveColor({
@@ -61,25 +59,29 @@ function TaskChip({
     <button
       type="button"
       onClick={() => onOpen(task.id)}
-      title={`${task.title} · 截止 ${formatDateTime(task.due_at)}`}
+      title={`${done ? '✓ 已完成 · ' : ''}${task.title} · 截止 ${formatDateTime(task.due_at)}`}
       className={cn(
         'flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] leading-tight hover:brightness-95',
-        COLOR_META[color].soft,
-        done && 'opacity-55',
+        // 已完成统一用绿色系，与「其他组的任务」的灰色系区分开
+        done ? 'bg-emerald-500/10 text-emerald-800' : COLOR_META[color].soft,
       )}
     >
-      <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', COLOR_META[color].bar)} />
+      <span
+        className={cn(
+          'h-1.5 w-1.5 shrink-0 rounded-full',
+          done ? 'bg-emerald-500' : COLOR_META[color].bar,
+        )}
+      />
       <span className="shrink-0 tabular-nums opacity-60">{format(new Date(task.due_at), 'HH:mm')}</span>
       <span
         className={cn(
           'min-w-0 flex-1 truncate font-medium',
-          done && 'line-through',
+          done && 'line-through opacity-75',
           overdue && 'font-semibold text-[#B2413A]',
         )}
       >
         {task.title}
       </span>
-      {pinned && <span className="shrink-0 text-[10px]">📌</span>}
       {overdue && <span className="shrink-0 font-bold text-red-500">!</span>}
     </button>
   );
@@ -101,7 +103,7 @@ export default function Calendar() {
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
-  const { tasks, isLoading, isPinned, togglePin, profilesById } = useCalendarTasks({
+  const { tasks, isLoading, profilesById } = useCalendarTasks({
     search,
     cat,
     scope,
@@ -202,7 +204,7 @@ export default function Calendar() {
     return (
       <>
         {shown.map((t) => (
-          <TaskChip key={t.id} task={t} pinned={isPinned(t.id)} {...chipProps} />
+          <TaskChip key={t.id} task={t} {...chipProps} />
         ))}
         {limit && list.length > limit && (
           <button
@@ -228,6 +230,12 @@ export default function Calendar() {
             {COLOR_META[c].label}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700">
+            ✓ 已完成
+          </span>
+          已完成（同一天内排在下方）
+        </span>
       </div>
 
       {/* 期间导航 + 视图切换 */}
@@ -423,8 +431,6 @@ export default function Calendar() {
                   key={task.id}
                   task={task}
                   me={profile}
-                  pinned={isPinned(task.id)}
-                  onTogglePin={() => togglePin(task.id)}
                   highlight={highlightId === task.id}
                   profilesById={profilesById}
                 />
@@ -453,8 +459,6 @@ export default function Calendar() {
             <TaskCard
               task={drawerTask}
               me={profile}
-              pinned={isPinned(drawerTask.id)}
-              onTogglePin={() => togglePin(drawerTask.id)}
               highlight={highlightId === drawerTask.id}
               profilesById={profilesById}
             />

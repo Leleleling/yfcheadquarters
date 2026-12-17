@@ -21,15 +21,11 @@ import type { Profile, TaskWithRelations } from '../../types/database';
 export function TaskCard({
   task,
   me,
-  pinned,
-  onTogglePin,
   highlight,
   profilesById,
 }: {
   task: TaskWithRelations;
   me: Profile;
-  pinned?: boolean;
-  onTogglePin?: () => void;
   /** 通知点击跳转定位：显示闪烁高亮环。 */
   highlight?: boolean;
   /** 可选：成员 id→资料，用于表情鼓励显示是谁点的。 */
@@ -87,37 +83,44 @@ export function TaskCard({
 
   const isSelfAssigned =
     !!task.target_user_id && task.target_user_id === task.created_by;
+  const isDone = task.status === 'done';
+  // 已完成任务统一用绿色完成条 + 灰色卡面 + 「✓ 已完成」徽标，与「其他组的任务」（灰条）区分开
+  const barCls = isDone ? 'bg-emerald-500' : COLOR_META[color].bar;
+  const showActions =
+    (!isDone && (canCompleteTask || canDelayTask)) || canChangeTaskDeadline || canManage;
 
   return (
     <div
       id={`task-card-${task.id}`}
       className={cn(
-        'relative flex flex-col rounded-2xl border border-black/5 bg-[var(--tp-surface)] p-4 shadow-sm',
-        task.status === 'done' && 'opacity-70',
+        'relative flex flex-col rounded-2xl border p-4 shadow-sm transition-colors',
+        isDone
+          ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
+          : 'border-black/5 bg-[var(--tp-surface)]',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
     >
       <span
-        className={cn('absolute left-0 top-4 h-[calc(100%-2rem)] w-1.5 rounded-full', COLOR_META[color].bar)}
+        className={cn('absolute left-0 top-4 h-[calc(100%-2rem)] w-1.5 rounded-full', barCls)}
       />
       <div className="mb-2 flex items-start gap-2 pl-2">
-        <button
-          type="button"
-          onClick={onTogglePin}
-          className={cn(
-            'mt-0.5 text-lg leading-none',
-            pinned ? 'text-brand' : 'text-gray-300 hover:text-gray-400',
-          )}
-          aria-label="置顶任务"
-        >
-          📌
-        </button>
         <h3
-          className="min-w-0 flex-1 truncate text-base font-semibold text-gray-800"
+          className={cn(
+            'min-w-0 flex-1 truncate text-base font-semibold',
+            isDone ? 'text-gray-500' : 'text-gray-800',
+          )}
           title={task.title}
         >
           {task.title}
         </h3>
+        {isDone && (
+          <span
+            className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-700"
+            title={task.completed_at ? `完成于 ${formatDateTime(task.completed_at)}` : '已完成'}
+          >
+            ✓ 已完成
+          </span>
+        )}
         {isSelfAssigned && (
           <span
             className="shrink-0 rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-600 dark:bg-violet-400/15 dark:text-violet-300"
@@ -180,8 +183,9 @@ export function TaskCard({
         ) : null}
       </div>
 
+      {showActions && (
       <div className="mt-3 flex flex-wrap items-center gap-2 pl-2">
-        {canCompleteTask && task.status !== 'done' && (
+        {canCompleteTask && !isDone && (
           <button
             onClick={() => complete.mutate(task.id)}
             disabled={complete.isPending}
@@ -190,7 +194,7 @@ export function TaskCard({
             完成
           </button>
         )}
-        {canDelayTask && task.status !== 'done' && (
+        {canDelayTask && !isDone && (
           delayPending ? (
             <span
               className="rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-700"
@@ -223,7 +227,6 @@ export function TaskCard({
             改截止
           </button>
         )}
-        {task.status === 'done' && <span className="text-xs text-emerald-600">已完成</span>}
         {canManage && (
           <div className="ml-auto flex items-center gap-1">
             <button
@@ -252,6 +255,7 @@ export function TaskCard({
           </div>
         )}
       </div>
+      )}
 
       <ReactionBar task={task} profilesById={profilesById} />
 

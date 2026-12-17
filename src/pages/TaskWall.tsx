@@ -5,7 +5,6 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { deriveColor, COLOR_ORDER, COLOR_META } from '../lib/deriveColor';
 import { TASK_TYPE_OPTIONS, type Profile, type Reaction, type Task } from '../types/database';
-import { usePinnedTasks } from '../hooks/usePinnedTasks';
 import { TaskCard } from '../components/task/TaskCard';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { Input } from '../components/ui/Input';
@@ -18,7 +17,6 @@ export default function TaskWall() {
   const [cat, setCat] = useState<string>('all');
   const [scope, setScope] = useState<string>('all');
   const [createOpen, setCreateOpen] = useState(false);
-  const { pinned, isPinned, toggle } = usePinnedTasks();
 
   // 通知点击跳转：/?focus=<taskId> → 清除筛选 → 滚动定位 → 高亮 3 秒
   const [searchParams, setSearchParams] = useSearchParams();
@@ -118,8 +116,8 @@ export default function TaskWall() {
     return m;
   }, [reactions]);
 
-  const sorted = useMemo(() => {
-    if (!profile) return [];
+  const { open: openTasks, done: doneTasks } = useMemo(() => {
+    if (!profile) return { open: [], done: [] };
     const visible = (data ?? []).filter((t) => {
       const isDone = t.status === 'done';
       if (isDone && scope !== 'done') {
@@ -167,30 +165,38 @@ export default function TaskWall() {
       };
     });
 
-    enriched.sort((a, b) => {
-      const ca = deriveColor({
-        targetUserId: a.target_user_id,
-        targetGroupId: a.target_group_id,
-        targetUserGroupId: a.targetUser?.group_id ?? null,
-        meId: profile!.id,
-        myGroupId: profile!.group_id,
-      });
-      const cb = deriveColor({
-        targetUserId: b.target_user_id,
-        targetGroupId: b.target_group_id,
-        targetUserGroupId: b.targetUser?.group_id ?? null,
-        meId: profile!.id,
-        myGroupId: profile!.group_id,
-      });
-      const colorDiff = COLOR_ORDER[ca] - COLOR_ORDER[cb];
-      if (colorDiff !== 0) return colorDiff;
-      return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
-    });
+    const colorOf = (t: (typeof enriched)[number]) =>
+      COLOR_ORDER[
+        deriveColor({
+          targetUserId: t.target_user_id,
+          targetGroupId: t.target_group_id,
+          targetUserGroupId: t.targetUser?.group_id ?? null,
+          meId: profile.id,
+          myGroupId: profile.group_id,
+        })
+      ];
 
-    const pinnedList = enriched.filter((t) => isPinned(t.id));
-    const rest = enriched.filter((t) => !isPinned(t.id));
-    return [...pinnedList, ...rest];
-  }, [data, profiles, claimants, reactions, profile, cat, search, scope, pinned]);
+    // 未完成：指派关系色（红>蓝>绿>灰）→ 截止日期先后；全部排在上方
+    const open = enriched
+      .filter((t) => t.status !== 'done')
+      .sort((a, b) => {
+        const colorDiff = colorOf(a) - colorOf(b);
+        if (colorDiff !== 0) return colorDiff;
+        return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
+      });
+
+    // 已完成：统一沉底，按完成时间倒序（最近完成的在前）
+    const done = enriched
+      .filter((t) => t.status === 'done')
+      .sort((a, b) => {
+        const ta = a.completed_at ? new Date(a.completed_at).getTime() : 0;
+        const tb = b.completed_at ? new Date(b.completed_at).getTime() : 0;
+        if (tb !== ta) return tb - ta;
+        return new Date(b.due_at).getTime() - new Date(a.due_at).getTime();
+      });
+
+    return { open, done };
+  }, [data, profiles, claimants, reactions, profile, cat, search, scope]);
 
   if (!profile) return null;
 
@@ -204,6 +210,12 @@ export default function TaskWall() {
             {COLOR_META[c].label}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700">
+            ✓ 已完成
+          </span>
+          任务统一排在下方
+        </span>
       </div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <Input
@@ -249,21 +261,45 @@ export default function TaskWall() {
 
       {isLoading ? (
         <div className="py-20 text-center text-gray-400">加载中…</div>
-      ) : sorted.length === 0 ? (
+      ) : openTasks.length === 0 && doneTasks.length === 0 ? (
         <div className="py-20 text-center text-gray-400">暂无任务</div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {sorted.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              me={profile}
-              pinned={isPinned(task.id)}
-              onTogglePin={() => toggle(task.id)}
-              highlight={highlightId === task.id}
-              profilesById={profilesById}
-            />
-          ))}
+        <div className="space-y-8">
+          {openTasks.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {openTasks.map((task) => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  me={profile}
+                  highlight={highlightId === task.id}
+                  profilesById={profilesById}
+                />
+              ))}
+            </div>
+          )}
+          {doneTasks.length > 0 && (
+            <section aria-label="已完成任务">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  ✓ 已完成
+                </span>
+                <span className="text-xs text-gray-400">{doneTasks.length} 个任务</span>
+                <span className="h-px flex-1 bg-black/5" />
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {doneTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    me={profile}
+                    highlight={highlightId === task.id}
+                    profilesById={profilesById}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 
