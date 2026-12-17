@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Heart } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToggleReaction } from '../../hooks/queries/useTaskActions';
 import type { Profile, TaskWithRelations } from '../../types/database';
@@ -32,7 +33,11 @@ export function ReactionBar({
       .map((r) => (r.user_id === profile.id ? '你' : (profilesById?.get(r.user_id)?.display_name ?? '有人')));
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1.5 pl-2">
+    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2.5 dark:border-white/10">
+      <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-gray-400">
+        <Heart className="h-3 w-3 text-brand/70" />
+        鼓励
+      </span>
       {Object.entries(grouped).map(([emoji, count]) => {
         const isMine = mine.has(emoji);
         const names = namesOf(emoji);
