@@ -24,6 +24,11 @@ function useInvalidateTasks() {
 
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
+  // Supabase RPC / REST 返回的是普通对象 { message, code, ... }，优先展示后端给的中文提示
+  if (e && typeof e === 'object' && 'message' in e) {
+    const m = (e as { message?: unknown }).message;
+    if (typeof m === 'string' && m.trim()) return m;
+  }
   return '操作失败，请重试';
 }
 

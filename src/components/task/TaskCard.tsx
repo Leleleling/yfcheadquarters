@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { deriveColor, COLOR_META } from '../../lib/deriveColor';
 import { canChangeDeadline, canComplete, canDelay, isAdmin } from '../../lib/rbac';
@@ -57,6 +57,23 @@ export function TaskCard({
   const [editOpen, setEditOpen] = useState(false);
   const [deadlineOpen, setDeadlineModal] = useState(false);
   const [newDue, setNewDue] = useState('');
+  // 「我需要更多时间」已申请但截止日期还没被调整：本机记住申请时的截止时间，改期后自动恢复可申请
+  const delayKey = `yfc-delay-req-${task.id}`;
+  const [delayPending, setDelayPending] = useState(false);
+  useEffect(() => {
+    if (task.status !== 'open') {
+      localStorage.removeItem(delayKey);
+      setDelayPending(false);
+      return;
+    }
+    const saved = localStorage.getItem(delayKey);
+    if (saved && saved === task.due_at) {
+      setDelayPending(true);
+    } else {
+      if (saved) localStorage.removeItem(delayKey);
+      setDelayPending(false);
+    }
+  }, [delayKey, task.status, task.due_at]);
 
   const canCompleteTask = canComplete(task, me);
   const canDelayTask = canDelay(task, me);
@@ -174,13 +191,29 @@ export function TaskCard({
           </button>
         )}
         {canDelayTask && task.status !== 'done' && (
-          <button
-            onClick={() => delay.mutate(task.id)}
-            disabled={delay.isPending}
-            className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-          >
-            我需要更多时间
-          </button>
+          delayPending ? (
+            <span
+              className="rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-700"
+              title="已通知组长/管理员，等待调整截止日期"
+            >
+              已申请延期，等待处理
+            </span>
+          ) : (
+            <button
+              onClick={() =>
+                delay.mutate(task.id, {
+                  onSuccess: () => {
+                    localStorage.setItem(delayKey, task.due_at);
+                    setDelayPending(true);
+                  },
+                })
+              }
+              disabled={delay.isPending}
+              className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            >
+              我需要更多时间
+            </button>
+          )
         )}
         {canChangeTaskDeadline && (
           <button

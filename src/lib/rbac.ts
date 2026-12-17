@@ -46,10 +46,14 @@ export function canCreateForGroup(targetGroupId: string | null, me: Profile): bo
 
 /**
  * 改截止日期：与后端 change_deadline 校验对齐。
- * 管理员可改任意 open 任务；组长可改指派给本组的组任务。
+ * 管理员可改任意 open 任务；
+ * 组长可改：① 指派给本组的组任务；② 指派给本组成员的个人任务（含自建任务，用于响应「我需要更多时间」）。
  */
 export function canChangeDeadline(task: TaskWithRelations, me: Profile): boolean {
   if (task.status === 'done') return false;
   if (isAdmin(me)) return true;
-  return me.role === 'L2_leader' && !!task.target_group_id && task.target_group_id === me.group_id;
+  if (me.role !== 'L2_leader' || !me.group_id) return false;
+  if (task.target_group_id) return task.target_group_id === me.group_id;
+  if (task.target_user_id) return task.targetUser?.group_id === me.group_id;
+  return false;
 }
