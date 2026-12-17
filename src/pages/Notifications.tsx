@@ -34,15 +34,19 @@ function buildDetail(n: AppNotification, viewerId: string): string {
   const rawOwner = p.owner_name ?? '';
   const actor = p.actor_id === viewerId ? '你' : rawActor;
   const owner = p.owner_id === viewerId ? '你' : rawOwner;
-  const ownerRawName = p.owner_name ?? '';
   switch (n.type) {
     case 'assigned':
       return `${actor} 指派给你${p.due_at ? ` · 截止 ${formatDueShort(p.due_at)}` : ''}`;
-    case 'completed':
+    case 'completed': {
       if (!owner) return `${actor} 完成了这个任务`;
-      if (actor === owner) return `你完成了${ownerRawName ? ` ${ownerRawName}` : '自己'}的任务`;
-      if (p.actor_id === p.owner_id) return `${actor} 完成了自己的任务`;
+      // 操作人 = 负责人：自己完成自己的任务
+      if (p.actor_id === p.owner_id) {
+        return p.actor_id === viewerId ? '你完成了自己的任务' : `${rawActor} 完成了自己的任务`;
+      }
+      if (p.owner_id === viewerId) return `${actor} 完成了你的任务`;
+      if (p.actor_id === viewerId) return `你完成了 ${rawOwner} 的任务`;
       return `${actor} 完成了 ${owner} 的任务`;
+    }
     case 'encouraged': {
       const emoji = p.emoji ?? '👍';
       if (p.times_count && p.times_count > 1) return `${actor} 等给你点了 ${emoji}×${p.times_count}`;
