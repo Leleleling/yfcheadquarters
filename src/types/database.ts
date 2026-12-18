@@ -34,6 +34,8 @@ export interface Task {
   due_at: string;
   status: TaskStatus;
   completed_at: string | null;
+  /** 完成人（后端 complete_task 写入；历史数据可能为空）。 */
+  completed_by?: string | null;
   target_group_id: string | null;
   target_user_id: string | null;
   min_claimants: number | null;

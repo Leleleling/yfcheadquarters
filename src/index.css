@@ -174,3 +174,13 @@
     animation: none;
   }
 }
+
+/* 横向滑动卡片区：隐藏滚动条，保留触摸板/触屏滑动 */
+.tp-hscroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tp-hscroll::-webkit-scrollbar {
+  display: none;
+}

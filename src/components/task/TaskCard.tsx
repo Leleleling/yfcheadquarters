@@ -10,6 +10,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { deriveColor, COLOR_META } from '../../lib/deriveColor';
+import { categoryTone } from '../../lib/taskStyle';
 import { canChangeDeadline, canComplete, canDelay, isAdmin } from '../../lib/rbac';
 import {
   useChangeDeadline,
@@ -27,14 +28,6 @@ import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import type { Profile, TaskWithRelations } from '../../types/database';
 
-/** 四种任务种类各有独立浅色调，和左侧「与我的关系」色条互不冲突。 */
-const CATEGORY_TONE: Record<string, string> = {
-  剪辑: 'bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:text-violet-300',
-  配音: 'bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:text-sky-300',
-  脚本: 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300',
-  审核: 'bg-teal-500/10 text-teal-700 ring-teal-500/20 dark:text-teal-300',
-};
-
 /** 卡片内每一行信息都用「小色块图标 + 文字」区分，扫一眼就知道是哪一类信息。 */
 function InfoRow({
   icon,
@@ -49,13 +42,13 @@ function InfoRow({
     <div className="flex items-center gap-1.5">
       <span
         className={cn(
-          'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md ring-1 ring-inset',
+          'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded ring-1 ring-inset',
           tone,
         )}
       >
         {icon}
       </span>
-      <span className="min-w-0 leading-5">{children}</span>
+      <span className="min-w-0 leading-4">{children}</span>
     </div>
   );
 }
@@ -135,7 +128,7 @@ export function TaskCard({
     <div
       id={`task-card-${task.id}`}
       className={cn(
-        'relative flex flex-col rounded-2xl border p-4 shadow-sm transition-colors',
+        'relative flex flex-col rounded-xl border p-3 shadow-sm transition-colors',
         isDone
           ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
           : 'border-black/5 bg-[var(--tp-surface)]',
@@ -143,14 +136,14 @@ export function TaskCard({
       )}
     >
       <span
-        className={cn('absolute left-0 top-4 h-[calc(100%-2rem)] w-1.5 rounded-full', barCls)}
+        className={cn('absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full', barCls)}
       />
 
       {/* 标题行：标题、完成徽标、自建徽标、种类徽标各有独立配色 */}
-      <div className="mb-2.5 flex flex-wrap items-start gap-1.5 pl-2.5">
+      <div className="mb-1.5 flex flex-wrap items-start gap-1 pl-2">
         <h3
           className={cn(
-            'min-w-0 flex-1 truncate text-base font-semibold',
+            'min-w-0 flex-1 truncate text-sm font-semibold leading-5',
             isDone ? 'text-gray-500' : 'text-gray-900',
           )}
           title={task.title}
@@ -159,7 +152,7 @@ export function TaskCard({
         </h3>
         {isDone && (
           <span
-            className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-300"
+            className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-300"
             title={task.completed_at ? `完成于 ${formatDateTime(task.completed_at)}` : '已完成'}
           >
             ✓ 已完成
@@ -167,7 +160,7 @@ export function TaskCard({
         )}
         {isSelfAssigned && (
           <span
-            className="shrink-0 rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-300"
+            className="shrink-0 rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-300"
             title={
               task.created_by === me.id
                 ? '自己创建并负责的任务'
@@ -179,8 +172,8 @@ export function TaskCard({
         )}
         <span
           className={cn(
-            'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
-            CATEGORY_TONE[task.category] ?? 'bg-black/5 text-gray-600 ring-black/10',
+            'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ring-1 ring-inset',
+            categoryTone(task.category),
           )}
           title={`任务种类：${task.category}`}
         >
@@ -189,7 +182,7 @@ export function TaskCard({
       </div>
 
       {/* 信息区：关系 / 截止 / 指派 / 创建人 / 自建 / 全员，逐行用不同色调的小图标区分 */}
-      <div className="mb-2.5 space-y-1.5 pl-2.5 text-xs">
+      <div className="mb-2 space-y-1 pl-2 text-[11px]">
         <InfoRow
           icon={<span className={cn('h-1.5 w-1.5 rounded-full', barCls)} />}
           tone={cn(COLOR_META[color].soft, COLOR_META[color].softText, 'ring-black/5')}
@@ -198,7 +191,7 @@ export function TaskCard({
         </InfoRow>
 
         <InfoRow
-          icon={<Clock3 className="h-3 w-3" />}
+          icon={<Clock3 className="h-2.5 w-2.5" />}
           tone="bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300"
         >
           <span className="text-gray-600 dark:text-gray-400">
@@ -208,7 +201,7 @@ export function TaskCard({
             </span>
           </span>
           {isOverdue && (
-            <span className="ml-1.5 rounded bg-red-500/10 px-1.5 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
+            <span className="ml-1 rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
               已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
             </span>
           )}
@@ -216,7 +209,7 @@ export function TaskCard({
 
         {task.targetUser && (
           <InfoRow
-            icon={<UserRound className="h-3 w-3" />}
+            icon={<UserRound className="h-2.5 w-2.5" />}
             tone="bg-[#4F86C6]/10 text-[#3A6CA8] ring-[#4F86C6]/20 dark:text-[#8AB4E8]"
           >
             <span className="text-gray-600 dark:text-gray-400">指派给 </span>
@@ -227,7 +220,7 @@ export function TaskCard({
         )}
 
         <InfoRow
-          icon={<Pencil className="h-3 w-3" />}
+          icon={<Pencil className="h-2.5 w-2.5" />}
           tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
         >
           <span className="text-gray-600 dark:text-gray-400">创建人 </span>
@@ -242,7 +235,7 @@ export function TaskCard({
 
         {isSelfAssigned && (
           <InfoRow
-            icon={<Sparkles className="h-3 w-3" />}
+            icon={<Sparkles className="h-2.5 w-2.5" />}
             tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
           >
             <span className="font-medium text-violet-600 dark:text-violet-300">
@@ -253,7 +246,7 @@ export function TaskCard({
 
         {task.target_group_id === null && task.target_user_id === null && (
           <InfoRow
-            icon={<UsersRound className="h-3 w-3" />}
+            icon={<UsersRound className="h-2.5 w-2.5" />}
             tone="bg-[#4E9A7C]/10 text-[#377A5F] ring-[#4E9A7C]/20 dark:text-[#7FC5A6]"
           >
             <span className="font-medium text-[#377A5F] dark:text-[#7FC5A6]">全员可见</span>
@@ -263,25 +256,25 @@ export function TaskCard({
 
       {/* 备注：浅琥珀底色块 + 左侧强调线，和其他文字明显分层 */}
       {task.notes && (
-        <div className="mb-3 line-clamp-3 rounded-lg border-l-2 border-amber-400/70 bg-amber-500/[0.06] px-2.5 py-1.5 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+        <div className="mb-2 line-clamp-2 rounded border-l-2 border-amber-400/70 bg-amber-500/[0.06] px-2 py-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
           {renderSimpleMarkdown(task.notes)}
         </div>
       )}
 
       {/* 认领区：独立的浅灰底小条，和上方文字信息分开 */}
-      <div className="mt-auto flex items-center gap-2 rounded-lg bg-black/[0.025] px-2 py-1.5 ring-1 ring-inset ring-black/[0.04] dark:bg-white/[0.04] dark:ring-white/5">
-        <span className="shrink-0 text-[11px] font-medium text-gray-500">认领</span>
-        <div className="flex -space-x-2">
+      <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-black/[0.025] px-1.5 py-1 ring-1 ring-inset ring-black/[0.04] dark:bg-white/[0.04] dark:ring-white/5">
+        <span className="shrink-0 text-[10px] font-medium text-gray-500">认领</span>
+        <div className="flex -space-x-1.5">
           {task.claimants.length === 0 ? (
-            <span className="text-xs text-gray-400">暂无认领者</span>
+            <span className="text-[11px] text-gray-400">暂无认领者</span>
           ) : (
             task.claimants.map((c) => (
-              <UserAvatar key={c.id} user={c} size={28} className="ring-2 ring-white" />
+              <UserAvatar key={c.id} user={c} size={22} className="ring-2 ring-white" />
             ))
           )}
         </div>
         {task.claimants[0]?.talents?.length ? (
-          <span className="rounded bg-sun-soft px-1.5 py-0.5 text-[11px] font-medium text-[#A86A00] dark:text-amber-300">
+          <span className="rounded bg-sun-soft px-1 py-0.5 text-[10px] font-medium leading-none text-[#A86A00] dark:text-amber-300">
             {task.claimants[0].talents.join(' ')}
           </span>
         ) : null}
@@ -289,24 +282,24 @@ export function TaskCard({
 
       {/* 操作区：顶部细分隔线，按钮按语义使用绿 / 琥珀 / 蓝，管理操作为淡底悬停 */}
       {showActions && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-black/5 pl-0.5 pt-2.5 dark:border-white/10">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2 dark:border-white/10">
           {canCompleteTask && !isDone && (
             <button
               onClick={() => complete.mutate(task.id)}
               disabled={complete.isPending}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-medium text-white shadow-sm shadow-emerald-500/20 transition-colors hover:bg-emerald-600 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm shadow-emerald-500/20 transition-colors hover:bg-emerald-600 disabled:opacity-50"
             >
-              <Check className="h-3.5 w-3.5" />
+              <Check className="h-3 w-3" />
               完成
             </button>
           )}
           {canDelayTask && !isDone && (
             delayPending ? (
               <span
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-500/20 dark:text-amber-300"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-500/20 dark:text-amber-300"
                 title="已通知组长/管理员，等待调整截止日期"
               >
-                <Clock3 className="h-3.5 w-3.5" />
+                <Clock3 className="h-3 w-3" />
                 已申请延期，等待处理
               </span>
             ) : (
@@ -320,9 +313,9 @@ export function TaskCard({
                   })
                 }
                 disabled={delay.isPending}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-medium text-white shadow-sm shadow-amber-500/20 transition-colors hover:bg-amber-600 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm shadow-amber-500/20 transition-colors hover:bg-amber-600 disabled:opacity-50"
               >
-                <Clock3 className="h-3.5 w-3.5" />
+                <Clock3 className="h-3 w-3" />
                 我需要更多时间
               </button>
             )
@@ -330,22 +323,22 @@ export function TaskCard({
           {canChangeTaskDeadline && (
             <button
               onClick={openDeadlineModal}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#4F86C6]/30 bg-[#4F86C6]/5 px-3 py-1.5 text-xs font-medium text-[#3A6CA8] transition-colors hover:bg-[#4F86C6]/10 dark:text-[#8AB4E8]"
+              className="inline-flex items-center gap-1 rounded-md border border-[#4F86C6]/30 bg-[#4F86C6]/5 px-2.5 py-1 text-[11px] font-medium text-[#3A6CA8] transition-colors hover:bg-[#4F86C6]/10 dark:text-[#8AB4E8]"
             >
-              <CalendarClock className="h-3.5 w-3.5" />
+              <CalendarClock className="h-3 w-3" />
               改截止
             </button>
           )}
           {canManage && (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={() => setEditOpen(true)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-brand/10 hover:text-brand"
+                className="flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-brand/10 hover:text-brand"
                 aria-label="编辑任务"
                 title="编辑任务"
               >
-                <Pencil className="h-4 w-4" />
+                <Pencil className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
@@ -355,18 +348,18 @@ export function TaskCard({
                   }
                 }}
                 disabled={remove.isPending}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-600 disabled:opacity-40"
+                className="flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-600 disabled:opacity-40"
                 aria-label="删除任务"
                 title="删除任务"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
         </div>
       )}
 
-      <ReactionBar task={task} profilesById={profilesById} />
+      <ReactionBar task={task} profilesById={profilesById} compact />
 
       <Modal
         open={deadlineOpen}
