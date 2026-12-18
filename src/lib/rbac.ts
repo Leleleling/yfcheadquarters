@@ -19,10 +19,22 @@ export function canComplete(task: TaskWithRelations, me: Profile): boolean {
 
 /**
  * 延期（我需要更多时间）：与后端 delay_task 校验对齐。
- * 仅「指派给个人」任务的被指派人本人可操作；管理员与其他角色均不可代点。
+ * 个人任务：仅被指派人本人可申请；
+ * 组任务：目标组的普通组员可申请（组长/管理员是接收人，自己申请会无人收到；
+ *         创建者本人也会被后端跳过），申请只通知组长/同组管理员；
+ * 全员任务：不接受申请；已完成任务不可申请。
  */
 export function canDelay(task: TaskWithRelations, me: Profile): boolean {
-  return !!task.target_user_id && task.target_user_id === me.id;
+  if (task.status === 'done') return false;
+  if (task.target_user_id) return task.target_user_id === me.id;
+  if (task.target_group_id) {
+    return (
+      me.role === 'L3_member' &&
+      task.target_group_id === me.group_id &&
+      task.created_by !== me.id
+    );
+  }
+  return false;
 }
 
 /**
