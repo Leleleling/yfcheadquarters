@@ -100,7 +100,7 @@ export function ReactionBar({
           title="表情鼓励"
         >
           <SmilePlus className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-          鼓励
+          {compact ? '送鼓励' : '鼓励'}
         </button>
         {open && (
           <div

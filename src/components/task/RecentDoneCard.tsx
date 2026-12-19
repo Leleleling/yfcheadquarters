@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { cn } from '../ui/cn';
 import { categoryTone } from '../../lib/taskStyle';
 import { formatDateTime } from '../../lib/format';
@@ -22,18 +23,21 @@ export function RecentDoneCard({
   me,
   highlight,
   profilesById,
+  onDismiss,
 }: {
   task: TaskWithRelations;
   me: Profile;
   highlight?: boolean;
   profilesById?: Map<string, Profile>;
+  /** 已读/叉掉：从「最近完成」中移除（仅本机记忆，不影响任务本身）。 */
+  onDismiss?: (taskId: string) => void;
 }) {
   const completedBy = task.completed_by ? profilesById?.get(task.completed_by) : null;
   const owner = task.targetUser;
 
   return (
     <article
-      id={`task-card-${task.id}`}
+      id={`recent-task-${task.id}`}
       className={cn(
         'relative flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-emerald-500/25 bg-emerald-50/50 p-3 shadow-sm transition-colors dark:bg-emerald-500/[0.06]',
         highlight && 'animate-pulse ring-2 ring-brand',
@@ -50,6 +54,20 @@ export function RecentDoneCard({
         >
           {completedLabel(task.completed_at)}
         </span>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismiss(task.id);
+            }}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-emerald-500/15 hover:text-emerald-700"
+            aria-label="已读，移出最近完成"
+            title="已读，移出最近完成"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
       </div>
       <h3
         className="mb-1 line-clamp-2 pl-2 text-sm font-semibold leading-5 text-gray-800 dark:text-gray-100"

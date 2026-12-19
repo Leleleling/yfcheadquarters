@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   CalendarClock,
   Check,
+  ChevronDown,
   Clock3,
   Pencil,
   Sparkles,
@@ -58,6 +59,7 @@ export function TaskCard({
   me,
   highlight,
   profilesById,
+  defaultExpanded = false,
 }: {
   task: TaskWithRelations;
   me: Profile;
@@ -65,7 +67,10 @@ export function TaskCard({
   highlight?: boolean;
   /** 可选：成员 id→资料，用于表情鼓励显示是谁点的。 */
   profilesById?: Map<string, Profile>;
+  /** 默认展开全部详情（日历抽屉等需要完整信息的场景）；任务墙默认收起，点击卡片展开。 */
+  defaultExpanded?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const color = useMemo(
     () =>
       deriveColor({
@@ -124,11 +129,19 @@ export function TaskCard({
   const showActions =
     (!isDone && (canCompleteTask || canDelayTask)) || canChangeTaskDeadline || canManage;
 
+  const toggleExpanded = () => setExpanded((v) => !v);
+  const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, input, textarea, select, label, [role="dialog"]')) return;
+    setExpanded((v) => !v);
+  };
+
   return (
     <div
       id={`task-card-${task.id}`}
+      onClick={handleCardClick}
       className={cn(
-        'relative flex flex-col rounded-xl border p-3 shadow-sm transition-colors',
+        'relative flex cursor-pointer flex-col rounded-xl border p-3 shadow-sm transition-colors',
         isDone
           ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
           : 'border-black/5 bg-[var(--tp-surface)]',
@@ -179,106 +192,159 @@ export function TaskCard({
         >
           {task.category}
         </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleExpanded();
+          }}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-black/5 hover:text-brand"
+          aria-expanded={expanded}
+          aria-label={expanded ? '收起任务详情' : '展开任务详情'}
+          title={expanded ? '收起详情' : '展开详情'}
+        >
+          <ChevronDown
+            className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')}
+          />
+        </button>
       </div>
 
-      {/* 信息区：关系 / 截止 / 指派 / 创建人 / 自建 / 全员，逐行用不同色调的小图标区分 */}
-      <div className="mb-2 space-y-1 pl-2 text-[11px]">
-        <InfoRow
-          icon={<span className={cn('h-1.5 w-1.5 rounded-full', barCls)} />}
-          tone={cn(COLOR_META[color].soft, COLOR_META[color].softText, 'ring-black/5')}
-        >
-          <span className="font-medium">{COLOR_META[color].label}</span>
-        </InfoRow>
+      {/* 信息区：收起时只显示关系/截止/负责人；点击卡片或箭头展开完整信息 */}
+      {expanded ? (
+        <div className="mb-2 space-y-1 pl-2 text-[11px]">
+          <InfoRow
+            icon={<span className={cn('h-1.5 w-1.5 rounded-full', barCls)} />}
+            tone={cn(COLOR_META[color].soft, COLOR_META[color].softText, 'ring-black/5')}
+          >
+            <span className="font-medium">{COLOR_META[color].label}</span>
+          </InfoRow>
 
-        <InfoRow
-          icon={<Clock3 className="h-2.5 w-2.5" />}
-          tone="bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300"
-        >
-          <span className="text-gray-600 dark:text-gray-400">
+          <InfoRow
+            icon={<Clock3 className="h-2.5 w-2.5" />}
+            tone="bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300"
+          >
+            <span className="text-gray-600 dark:text-gray-400">
+              截止{' '}
+              <span className="font-semibold text-gray-800 dark:text-gray-200">
+                {formatDateTime(task.due_at)}
+              </span>
+            </span>
+            {isOverdue && (
+              <span className="ml-1 rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
+                已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
+              </span>
+            )}
+          </InfoRow>
+
+          {task.targetUser && (
+            <InfoRow
+              icon={<UserRound className="h-2.5 w-2.5" />}
+              tone="bg-[#4F86C6]/10 text-[#3A6CA8] ring-[#4F86C6]/20 dark:text-[#8AB4E8]"
+            >
+              <span className="text-gray-600 dark:text-gray-400">指派给 </span>
+              <span className="font-semibold text-[#3A6CA8] dark:text-[#8AB4E8]">
+                {task.targetUser.display_name}
+              </span>
+            </InfoRow>
+          )}
+
+          <InfoRow
+            icon={<Pencil className="h-2.5 w-2.5" />}
+            tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
+          >
+            <span className="text-gray-600 dark:text-gray-400">创建人 </span>
+            <span className="font-medium text-gray-700 dark:text-gray-200">
+              {task.creatorUser
+                ? task.created_by === me.id
+                  ? '你'
+                  : task.creatorUser.display_name
+                : '未知'}
+            </span>
+          </InfoRow>
+
+          {isSelfAssigned && (
+            <InfoRow
+              icon={<Sparkles className="h-2.5 w-2.5" />}
+              tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
+            >
+              <span className="font-medium text-violet-600 dark:text-violet-300">
+                本人自建任务
+              </span>
+            </InfoRow>
+          )}
+
+          {task.target_group_id === null && task.target_user_id === null && (
+            <InfoRow
+              icon={<UsersRound className="h-2.5 w-2.5" />}
+              tone="bg-[#4E9A7C]/10 text-[#377A5F] ring-[#4E9A7C]/20 dark:text-[#7FC5A6]"
+            >
+              <span className="font-medium text-[#377A5F] dark:text-[#7FC5A6]">全员可见</span>
+            </InfoRow>
+          )}
+        </div>
+      ) : (
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-2 text-[11px]">
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium',
+              COLOR_META[color].soft,
+              COLOR_META[color].softText,
+            )}
+          >
+            <span className={cn('h-1.5 w-1.5 rounded-full', barCls)} />
+            {COLOR_META[color].label}
+          </span>
+          <span className="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
+            <Clock3 className="h-3 w-3 text-amber-600" />
             截止{' '}
             <span className="font-semibold text-gray-800 dark:text-gray-200">
               {formatDateTime(task.due_at)}
             </span>
           </span>
           {isOverdue && (
-            <span className="ml-1 rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
+            <span className="rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
               已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
             </span>
           )}
-        </InfoRow>
-
-        {task.targetUser && (
-          <InfoRow
-            icon={<UserRound className="h-2.5 w-2.5" />}
-            tone="bg-[#4F86C6]/10 text-[#3A6CA8] ring-[#4F86C6]/20 dark:text-[#8AB4E8]"
-          >
-            <span className="text-gray-600 dark:text-gray-400">指派给 </span>
-            <span className="font-semibold text-[#3A6CA8] dark:text-[#8AB4E8]">
-              {task.targetUser.display_name}
+          {task.targetUser && (
+            <span className="inline-flex items-center gap-1 text-[#3A6CA8] dark:text-[#8AB4E8]">
+              <UserRound className="h-3 w-3" />
+              指派给
+              <span className="font-semibold">
+                {task.targetUser.id === me.id ? '你' : task.targetUser.display_name}
+              </span>
             </span>
-          </InfoRow>
-        )}
+          )}
+        </div>
+      )}
 
-        <InfoRow
-          icon={<Pencil className="h-2.5 w-2.5" />}
-          tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
-        >
-          <span className="text-gray-600 dark:text-gray-400">创建人 </span>
-          <span className="font-medium text-gray-700 dark:text-gray-200">
-            {task.creatorUser
-              ? task.created_by === me.id
-                ? '你'
-                : task.creatorUser.display_name
-              : '未知'}
-          </span>
-        </InfoRow>
-
-        {isSelfAssigned && (
-          <InfoRow
-            icon={<Sparkles className="h-2.5 w-2.5" />}
-            tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
-          >
-            <span className="font-medium text-violet-600 dark:text-violet-300">
-              本人自建任务
-            </span>
-          </InfoRow>
-        )}
-
-        {task.target_group_id === null && task.target_user_id === null && (
-          <InfoRow
-            icon={<UsersRound className="h-2.5 w-2.5" />}
-            tone="bg-[#4E9A7C]/10 text-[#377A5F] ring-[#4E9A7C]/20 dark:text-[#7FC5A6]"
-          >
-            <span className="font-medium text-[#377A5F] dark:text-[#7FC5A6]">全员可见</span>
-          </InfoRow>
-        )}
-      </div>
-
-      {/* 备注：浅琥珀底色块 + 左侧强调线，和其他文字明显分层 */}
-      {task.notes && (
+      {/* 备注：展开后显示，浅琥珀底色块 + 左侧强调线 */}
+      {expanded && task.notes && (
         <div className="mb-2 line-clamp-2 rounded border-l-2 border-amber-400/70 bg-amber-500/[0.06] px-2 py-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
           {renderSimpleMarkdown(task.notes)}
         </div>
       )}
 
-      {/* 认领区：独立的浅灰底小条，和上方文字信息分开 */}
-      <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-black/[0.025] px-1.5 py-1 ring-1 ring-inset ring-black/[0.04] dark:bg-white/[0.04] dark:ring-white/5">
-        <span className="shrink-0 text-[10px] font-medium text-gray-500">认领</span>
-        <div className="flex -space-x-1.5">
-          {task.claimants.length === 0 ? (
-            <span className="text-[11px] text-gray-400">暂无认领者</span>
-          ) : (
-            task.claimants.map((c) => (
-              <UserAvatar key={c.id} user={c} size={22} className="ring-2 ring-white" />
-            ))
-          )}
+      {/* 认领区：展开后显示，独立的浅灰底小条 */}
+      {expanded && (
+        <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-black/[0.025] px-1.5 py-1 ring-1 ring-inset ring-black/[0.04] dark:bg-white/[0.04] dark:ring-white/5">
+          <span className="shrink-0 text-[10px] font-medium text-gray-500">认领</span>
+          <div className="flex -space-x-1.5">
+            {task.claimants.length === 0 ? (
+              <span className="text-[11px] text-gray-400">暂无认领者</span>
+            ) : (
+              task.claimants.map((c) => (
+                <UserAvatar key={c.id} user={c} size={22} className="ring-2 ring-white" />
+              ))
+            )}
+          </div>
+          {task.claimants[0]?.talents?.length ? (
+            <span className="rounded bg-sun-soft px-1 py-0.5 text-[10px] font-medium leading-none text-[#A86A00] dark:text-amber-300">
+              {task.claimants[0].talents.join(' ')}
+            </span>
+          ) : null}
         </div>
-        {task.claimants[0]?.talents?.length ? (
-          <span className="rounded bg-sun-soft px-1 py-0.5 text-[10px] font-medium leading-none text-[#A86A00] dark:text-amber-300">
-            {task.claimants[0].talents.join(' ')}
-          </span>
-        ) : null}
-      </div>
+      )}
 
       {/* 操作区：顶部细分隔线，按钮按语义使用绿 / 琥珀 / 蓝，管理操作为淡底悬停 */}
       {showActions && (

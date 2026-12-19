@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { deriveColor, COLOR_ORDER, COLOR_META, type TaskColor } from '../lib/deriveColor';
@@ -52,12 +52,27 @@ export default function TaskWall() {
   const [searchParams, setSearchParams] = useSearchParams();
   const focusId = searchParams.get('focus');
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  // 跳转到超过 7 天的已完成任务时，临时把它保留在「最近完成」滑动区里
-  const [keepDoneId, setKeepDoneId] = useState<string | null>(null);
+  // 「最近完成」里已读/叉掉的卡片 id（按用户存在本机，不影响任务本身）
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
 
   const stripRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    try {
+      const raw = localStorage.getItem(`yfc-recent-done-read-${profile.id}`);
+      const arr = raw ? JSON.parse(raw) : [];
+      setDismissedIds(
+        new Set(
+          Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [],
+        ),
+      );
+    } catch {
+      setDismissedIds(new Set());
+    }
+  }, [profile]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['tasks'],
@@ -81,19 +96,18 @@ export default function TaskWall() {
     setSearch('');
     setCat('all');
     setScope('all');
-    setKeepDoneId(target.status === 'done' ? focusId : null);
     let tries = 0;
     const iv = setInterval(() => {
       tries += 1;
-      const el = document.getElementById(`task-card-${focusId}`);
+      // 已完成任务优先定位到顶部「最近完成」，否则定位到下方「所有已完成的任务」或待办列表
+      const el =
+        document.getElementById(`recent-task-${focusId}`) ??
+        document.getElementById(`task-card-${focusId}`);
       if (el) {
         clearInterval(iv);
         el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
         setHighlightId(focusId);
-        setTimeout(() => {
-          setHighlightId(null);
-          setKeepDoneId(null);
-        }, 3000);
+        setTimeout(() => setHighlightId(null), 3000);
         const next = new URLSearchParams(searchParams);
         next.delete('focus');
         setSearchParams(next, { replace: true });
@@ -152,9 +166,11 @@ export default function TaskWall() {
     return m;
   }, [reactions]);
 
-  const { openTasks, recentDone, scopeCounts } = useMemo(() => {
+  const { openTasks, recentDone, allDoneTasks, scopeCounts } = useMemo(() => {
     const emptyCounts: Record<Scope, number> = { all: 0, mine: 0, self: 0, group: 0, overdue: 0 };
-    if (!profile) return { openTasks: [], recentDone: [], scopeCounts: emptyCounts };
+    if (!profile) {
+      return { openTasks: [], recentDone: [], allDoneTasks: [], scopeCounts: emptyCounts };
+    }
 
     const enriched = (data ?? []).map((t) => {
       const claimantIds = claimantsByTask.get(t.id) ?? [];
@@ -192,14 +208,11 @@ export default function TaskWall() {
         return new Date(b.due_at).getTime() - new Date(a.due_at).getTime();
       });
     const cutoff = Date.now() - RECENT_DONE_DAYS * 86_400_000;
-    let recent = allDone.filter(
+    const notDismissed = allDone.filter((t) => !dismissedIds.has(t.id));
+    let recent = notDismissed.filter(
       (t) => !!t.completed_at && new Date(t.completed_at).getTime() >= cutoff,
     );
-    if (recent.length === 0) recent = allDone.slice(0, 6);
-    if (keepDoneId && !recent.some((t) => t.id === keepDoneId)) {
-      const kept = allDone.find((t) => t.id === keepDoneId);
-      if (kept) recent = [kept, ...recent];
-    }
+    if (recent.length === 0) recent = notDismissed.slice(0, 6);
 
     // 任务墙主列表只放未完成任务：先按种类/搜索筛，再按范围开关筛
     const q = search.trim().toLowerCase();
@@ -249,8 +262,8 @@ export default function TaskWall() {
         return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
       });
 
-    return { openTasks: open, recentDone: recent, scopeCounts: counts };
-  }, [data, profilesById, claimantsByTask, reactionsByTask, profile, cat, search, scope, keepDoneId]);
+    return { openTasks: open, recentDone: recent, allDoneTasks: allDone, scopeCounts: counts };
+  }, [data, profilesById, claimantsByTask, reactionsByTask, profile, cat, search, scope, dismissedIds]);
 
   const updateArrows = () => {
     const el = stripRef.current;
@@ -270,10 +283,34 @@ export default function TaskWall() {
     stripRef.current?.scrollBy({ left: dir * 280, behavior: 'smooth' });
   };
 
+  const persistDismissed = (next: Set<string>) => {
+    if (!profile) return;
+    try {
+      localStorage.setItem(`yfc-recent-done-read-${profile.id}`, JSON.stringify([...next]));
+    } catch {
+      /* 本机存储不可用时仅本次会话生效 */
+    }
+  };
+
+  const dismissRecent = (id: string) => {
+    if (dismissedIds.has(id)) return;
+    const next = new Set(dismissedIds);
+    next.add(id);
+    setDismissedIds(next);
+    persistDismissed(next);
+  };
+
+  const dismissAllRecent = () => {
+    const next = new Set(dismissedIds);
+    recentDone.forEach((t) => next.add(t.id));
+    setDismissedIds(next);
+    persistDismissed(next);
+  };
+
   if (!profile) return null;
 
   const hasFilter = !!search || cat !== 'all' || scope !== 'all';
-  const emptyAll = openTasks.length === 0 && recentDone.length === 0;
+  const emptyAll = openTasks.length === 0 && allDoneTasks.length === 0;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
@@ -361,7 +398,7 @@ export default function TaskWall() {
         ))}
         <span className="ml-auto inline-flex items-center gap-1 text-emerald-700/80">
           <CheckCircle2 className="h-3 w-3" />
-          已完成任务在顶部「最近完成」里鼓励
+          最近完成可鼓励/已读，全部已完成在页面底部
         </span>
       </div>
 
@@ -382,6 +419,15 @@ export default function TaskWall() {
                 <span className="text-xs text-gray-500">
                   {recentDone.length} 个 · 给队友点个鼓励
                 </span>
+                <button
+                  type="button"
+                  onClick={dismissAllRecent}
+                  className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-gray-500 transition-colors hover:bg-emerald-500/10 hover:text-emerald-700"
+                  title="把这些卡片全部标为已读，从最近完成中移出"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  全部已读
+                </button>
                 <div className="ml-auto flex items-center gap-1">
                   <button
                     type="button"
@@ -415,6 +461,7 @@ export default function TaskWall() {
                     me={profile}
                     highlight={highlightId === task.id}
                     profilesById={profilesById}
+                    onDismiss={dismissRecent}
                   />
                 ))}
               </div>
@@ -431,6 +478,7 @@ export default function TaskWall() {
               {scope !== 'all' && (
                 <span className="text-[11px] text-gray-400">{SCOPE_HINT[scope]}</span>
               )}
+              <span className="ml-auto text-[11px] text-gray-400">点击卡片展开详情</span>
             </div>
             {openTasks.length === 0 ? (
               <div className="rounded-xl border border-dashed border-black/10 py-12 text-center text-sm text-gray-400">
@@ -441,7 +489,7 @@ export default function TaskWall() {
                     : '当前筛选下暂无任务'}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {openTasks.map((task) => (
                   <TaskCard
                     key={task.id}
@@ -454,6 +502,30 @@ export default function TaskWall() {
               </div>
             )}
           </section>
+
+          {/* 所有已完成的任务：完整列表放在页面底部，点击卡片可展开详情 */}
+          {allDoneTasks.length > 0 && (
+            <section aria-label="所有已完成的任务" className="mt-8">
+              <div className="mb-2.5 flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-gray-800">所有已完成的任务</h2>
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  {allDoneTasks.length}
+                </span>
+                <span className="text-[11px] text-gray-400">按完成时间倒序 · 点击卡片展开详情</span>
+              </div>
+              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                {allDoneTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    me={profile}
+                    highlight={highlightId === task.id}
+                    profilesById={profilesById}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 

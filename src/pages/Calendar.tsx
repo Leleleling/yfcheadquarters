@@ -457,10 +457,12 @@ export default function Calendar() {
               </button>
             </div>
             <TaskCard
+              key={drawerTask.id}
               task={drawerTask}
               me={profile}
               highlight={highlightId === drawerTask.id}
               profilesById={profilesById}
+              defaultExpanded
             />
             <button
               type="button"
