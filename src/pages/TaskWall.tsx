@@ -23,11 +23,29 @@ const LEGEND_LABEL: Record<TaskColor, string> = {
 
 const RECENT_DONE_DAYS = 7;
 
+type Scope = 'all' | 'mine' | 'self' | 'group' | 'overdue';
+
+const SCOPE_OPTIONS: { value: Scope; label: string }[] = [
+  { value: 'all', label: '全部任务' },
+  { value: 'mine', label: '我的任务' },
+  { value: 'self', label: '我的自建' },
+  { value: 'group', label: '本组任务' },
+  { value: 'overdue', label: '已逾期' },
+];
+
+const SCOPE_HINT: Record<Scope, string> = {
+  all: '',
+  mine: '只看指派给我的',
+  self: '只看我自己创建并负责的',
+  group: '本组任务（含全员）',
+  overdue: '只看已过截止时间的',
+};
+
 export default function TaskWall() {
   const { profile } = useAuth();
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string>('all');
-  const [scope, setScope] = useState<'all' | 'mine'>('all');
+  const [scope, setScope] = useState<Scope>('all');
   const [createOpen, setCreateOpen] = useState(false);
 
   // 通知点击跳转：/?focus=<taskId> → 清除筛选 → 滚动定位 → 高亮 3 秒
@@ -134,8 +152,9 @@ export default function TaskWall() {
     return m;
   }, [reactions]);
 
-  const { openTasks, recentDone } = useMemo(() => {
-    if (!profile) return { openTasks: [], recentDone: [] };
+  const { openTasks, recentDone, scopeCounts } = useMemo(() => {
+    const emptyCounts: Record<Scope, number> = { all: 0, mine: 0, self: 0, group: 0, overdue: 0 };
+    if (!profile) return { openTasks: [], recentDone: [], scopeCounts: emptyCounts };
 
     const enriched = (data ?? []).map((t) => {
       const claimantIds = claimantsByTask.get(t.id) ?? [];
@@ -182,16 +201,46 @@ export default function TaskWall() {
       if (kept) recent = [kept, ...recent];
     }
 
-    // 任务墙主列表只放未完成任务：关系色（红>蓝>绿>灰）→ 截止日期先后
+    // 任务墙主列表只放未完成任务：先按种类/搜索筛，再按范围开关筛
     const q = search.trim().toLowerCase();
-    const open = enriched
+    const baseOpen = enriched
       .filter((t) => t.status !== 'done')
       .filter((t) => {
         if (cat !== 'all' && t.category !== cat) return false;
-        if (scope === 'mine' && t.target_user_id !== profile.id) return false;
         if (q && !(t.title.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q))) {
           return false;
         }
+        return true;
+      });
+
+    const isMine = (t: (typeof baseOpen)[number]) => t.target_user_id === profile.id;
+    const isSelf = (t: (typeof baseOpen)[number]) =>
+      t.created_by === profile.id && t.target_user_id === profile.id;
+    const isGroupRelated = (t: (typeof baseOpen)[number]) => {
+      const mine = isMine(t);
+      const myGroup = !!profile.group_id && t.target_group_id === profile.group_id;
+      const allHands = !t.target_user_id && !t.target_group_id;
+      return mine || myGroup || allHands;
+    };
+    const now = Date.now();
+    const isOverdue = (t: (typeof baseOpen)[number]) =>
+      t.due_at ? new Date(t.due_at).getTime() < now : false;
+
+    // 每个开关上显示当前种类/搜索条件下各范围的任务数
+    const counts: Record<Scope, number> = {
+      all: baseOpen.length,
+      mine: baseOpen.filter(isMine).length,
+      self: baseOpen.filter(isSelf).length,
+      group: baseOpen.filter(isGroupRelated).length,
+      overdue: baseOpen.filter(isOverdue).length,
+    };
+
+    const open = baseOpen
+      .filter((t) => {
+        if (scope === 'mine') return isMine(t);
+        if (scope === 'self') return isSelf(t);
+        if (scope === 'group') return isGroupRelated(t);
+        if (scope === 'overdue') return isOverdue(t);
         return true;
       })
       .sort((a, b) => {
@@ -200,7 +249,7 @@ export default function TaskWall() {
         return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
       });
 
-    return { openTasks: open, recentDone: recent };
+    return { openTasks: open, recentDone: recent, scopeCounts: counts };
   }, [data, profilesById, claimantsByTask, reactionsByTask, profile, cat, search, scope, keepDoneId]);
 
   const updateArrows = () => {
@@ -228,7 +277,7 @@ export default function TaskWall() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
-      {/* 筛选条：搜索 + 种类 + 两个范围开关 */}
+      {/* 筛选条：搜索 + 种类 + 多个范围开关 */}
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <Input
           value={search}
@@ -250,36 +299,37 @@ export default function TaskWall() {
           ))}
         </select>
         <div
-          className="inline-flex h-10 items-center rounded-lg border border-black/10 bg-black/[0.03] p-0.5 dark:border-white/10 dark:bg-white/5"
+          className="flex min-h-10 flex-wrap items-center gap-0.5 rounded-lg border border-black/10 bg-black/[0.03] p-0.5 dark:border-white/10 dark:bg-white/5"
           role="group"
           aria-label="任务范围"
         >
-          <button
-            type="button"
-            onClick={() => setScope('all')}
-            aria-pressed={scope === 'all'}
-            className={cn(
-              'h-9 rounded-md px-3 text-xs font-medium transition-colors',
-              scope === 'all'
-                ? 'bg-[var(--tp-surface)] text-brand-deep shadow-sm'
-                : 'text-gray-500 hover:text-gray-700',
-            )}
-          >
-            全部任务
-          </button>
-          <button
-            type="button"
-            onClick={() => setScope('mine')}
-            aria-pressed={scope === 'mine'}
-            className={cn(
-              'h-9 rounded-md px-3 text-xs font-medium transition-colors',
-              scope === 'mine'
-                ? 'bg-[var(--tp-surface)] text-brand-deep shadow-sm'
-                : 'text-gray-500 hover:text-gray-700',
-            )}
-          >
-            我的任务
-          </button>
+          {SCOPE_OPTIONS.map((opt) => {
+            const active = scope === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setScope(opt.value)}
+                aria-pressed={active}
+                className={cn(
+                  'inline-flex h-9 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors',
+                  active
+                    ? 'bg-[var(--tp-surface)] text-brand-deep shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700',
+                )}
+              >
+                {opt.label}
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none',
+                    active ? 'bg-brand-soft text-brand-deep' : 'bg-black/5 text-gray-400',
+                  )}
+                >
+                  {scopeCounts[opt.value]}
+                </span>
+              </button>
+            );
+          })}
         </div>
         {hasFilter && (
           <Button
@@ -378,13 +428,17 @@ export default function TaskWall() {
               <span className="rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-medium text-gray-500">
                 {openTasks.length}
               </span>
-              {scope === 'mine' && (
-                <span className="text-[11px] text-gray-400">只看指派给我的</span>
+              {scope !== 'all' && (
+                <span className="text-[11px] text-gray-400">{SCOPE_HINT[scope]}</span>
               )}
             </div>
             {openTasks.length === 0 ? (
               <div className="rounded-xl border border-dashed border-black/10 py-12 text-center text-sm text-gray-400">
-                暂无待办任务
+                {scope === 'overdue'
+                  ? '太棒了，没有逾期任务'
+                  : scope === 'all'
+                    ? '暂无待办任务'
+                    : '当前筛选下暂无任务'}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
