@@ -5,7 +5,7 @@ export type Role = 'L0_super' | 'L1_admin' | 'L2_leader' | 'L3_member';
 
 export type TimeStatus = '特别忙' | '比较忙' | '有时间' | '空闲';
 
-export type TaskType = '剪辑' | '配音' | '脚本' | '审核';
+export type TaskType = '剪辑' | '配音' | '脚本' | '审核' | '其他';
 
 export type TaskStatus = 'open' | 'done';
 
@@ -160,7 +160,7 @@ export const TIME_STATUS_COLOR: Record<TimeStatus, string> = {
   空闲: '#4F86C6',
 };
 
-export const TASK_TYPE_OPTIONS: TaskType[] = ['剪辑', '配音', '脚本', '审核'];
+export const TASK_TYPE_OPTIONS: TaskType[] = ['剪辑', '配音', '脚本', '审核', '其他'];
 
 export const TIME_STATUS_OPTIONS: TimeStatus[] = ['特别忙', '比较忙', '有时间', '空闲'];
 
