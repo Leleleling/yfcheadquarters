@@ -198,13 +198,14 @@ export function TaskCard({
             e.stopPropagation();
             toggleExpanded();
           }}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-black/5 hover:text-brand"
+          className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-brand-soft px-2 text-[11px] font-semibold text-brand-deep ring-1 ring-inset ring-brand/25 transition-colors hover:bg-brand/15"
           aria-expanded={expanded}
           aria-label={expanded ? '收起任务详情' : '展开任务详情'}
           title={expanded ? '收起详情' : '展开详情'}
         >
+          {expanded ? '收起' : '展开'}
           <ChevronDown
-            className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')}
+            className={cn('h-3 w-3 transition-transform', expanded && 'rotate-180')}
           />
         </button>
       </div>
