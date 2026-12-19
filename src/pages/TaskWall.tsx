@@ -359,7 +359,7 @@ export default function TaskWall() {
                 <span
                   className={cn(
                     'rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none',
-                    active ? 'bg-brand-soft text-brand-deep' : 'bg-black/5 text-gray-400',
+                    active ? 'bg-brand-soft text-brand-deep' : 'text-gray-400',
                   )}
                 >
                   {scopeCounts[opt.value]}
@@ -388,17 +388,17 @@ export default function TaskWall() {
       </div>
 
       {/* 颜色图例：压缩成一行，不抢首屏 */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
-        <span className="font-medium text-gray-600">颜色说明：</span>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
+        <span className="text-gray-400">颜色说明：</span>
         {(['red', 'blue', 'green', 'gray'] as const).map((c) => (
           <span key={c} className="inline-flex items-center gap-1.5">
             <span className={`h-2 w-2 rounded-full ${COLOR_META[c].bar}`} />
             {LEGEND_LABEL[c]}
           </span>
         ))}
-        <span className="ml-auto inline-flex items-center gap-1 text-emerald-700/80">
+        <span className="ml-auto inline-flex items-center gap-1 text-gray-400">
           <CheckCircle2 className="h-3 w-3" />
-          最近完成可鼓励/已读，全部已完成在页面底部
+          已完成：顶部最近完成可鼓励/已读，底部可查看全部
         </span>
       </div>
 
@@ -412,12 +412,12 @@ export default function TaskWall() {
           {recentDone.length > 0 && (
             <section aria-label="最近完成" className="mb-6">
               <div className="mb-2 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/20">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   最近完成
                 </span>
-                <span className="text-xs text-gray-500">
-                  {recentDone.length} 个 · 给队友点个鼓励
+                <span className="text-xs text-gray-400">
+                  {recentDone.length} 个 · 点个表情鼓励队友
                 </span>
                 <button
                   type="button"

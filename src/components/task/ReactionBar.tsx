@@ -38,8 +38,9 @@ export function ReactionBar({
   return (
     <div
       className={cn(
-        'rounded-xl border border-brand/20 bg-brand-soft/60 dark:border-brand/30 dark:bg-brand/10',
-        compact ? 'mt-2 rounded-lg px-2 py-1.5' : 'mt-3 px-2.5 py-2',
+        compact
+          ? 'mt-2 rounded-lg border border-black/[0.06] bg-black/[0.02] px-2 py-1.5 dark:border-white/10 dark:bg-white/[0.04]'
+          : 'mt-3 rounded-xl border border-brand/20 bg-brand-soft/60 px-2.5 py-2 dark:border-brand/30 dark:bg-brand/10',
       )}
     >
       <div className={cn('flex flex-wrap items-center', compact ? 'gap-1' : 'gap-1.5')}>

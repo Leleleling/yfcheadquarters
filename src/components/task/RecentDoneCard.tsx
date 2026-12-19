@@ -39,13 +39,13 @@ export function RecentDoneCard({
     <article
       id={`recent-task-${task.id}`}
       className={cn(
-        'relative flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-emerald-500/25 bg-emerald-50/50 p-3 shadow-sm transition-colors dark:bg-emerald-500/[0.06]',
+        'relative flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3 shadow-sm transition-colors dark:bg-emerald-500/[0.06]',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
     >
       <span className="absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full bg-emerald-500" />
       <div className="mb-1.5 flex items-center gap-1.5 pl-2">
-        <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-300">
+        <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-300">
           ✓ 已完成
         </span>
         <span

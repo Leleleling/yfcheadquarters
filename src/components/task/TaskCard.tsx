@@ -43,7 +43,7 @@ function InfoRow({
     <div className="flex items-center gap-1.5">
       <span
         className={cn(
-          'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded ring-1 ring-inset',
+          'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded',
           tone,
         )}
       >
@@ -165,7 +165,7 @@ export function TaskCard({
         </h3>
         {isDone && (
           <span
-            className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-300"
+            className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-300"
             title={task.completed_at ? `完成于 ${formatDateTime(task.completed_at)}` : '已完成'}
           >
             ✓ 已完成
@@ -173,7 +173,7 @@ export function TaskCard({
         )}
         {isSelfAssigned && (
           <span
-            className="shrink-0 rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-300"
+            className="shrink-0 rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-violet-600 dark:text-violet-300"
             title={
               task.created_by === me.id
                 ? '自己创建并负责的任务'
@@ -185,7 +185,7 @@ export function TaskCard({
         )}
         <span
           className={cn(
-            'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ring-1 ring-inset',
+            'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none',
             categoryTone(task.category),
           )}
           title={`任务种类：${task.category}`}
@@ -231,7 +231,7 @@ export function TaskCard({
               </span>
             </span>
             {isOverdue && (
-              <span className="ml-1 rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
+              <span className="ml-1 rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 dark:text-red-400">
                 已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
               </span>
             )}
@@ -303,7 +303,7 @@ export function TaskCard({
             </span>
           </span>
           {isOverdue && (
-            <span className="rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-400">
+            <span className="rounded bg-red-500/10 px-1 py-0.5 font-semibold text-red-600 dark:text-red-400">
               已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
             </span>
           )}
@@ -328,7 +328,7 @@ export function TaskCard({
 
       {/* 认领区：展开后显示，独立的浅灰底小条 */}
       {expanded && (
-        <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-black/[0.025] px-1.5 py-1 ring-1 ring-inset ring-black/[0.04] dark:bg-white/[0.04] dark:ring-white/5">
+        <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-black/[0.025] px-1.5 py-1 dark:bg-white/[0.04]">
           <span className="shrink-0 text-[10px] font-medium text-gray-500">认领</span>
           <div className="flex -space-x-1.5">
             {task.claimants.length === 0 ? (
@@ -363,7 +363,7 @@ export function TaskCard({
           {canDelayTask && !isDone && (
             delayPending ? (
               <span
-                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-500/20 dark:text-amber-300"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300"
                 title="已通知组长/管理员，等待调整截止日期"
               >
                 <Clock3 className="h-3 w-3" />
@@ -390,7 +390,7 @@ export function TaskCard({
           {canChangeTaskDeadline && (
             <button
               onClick={openDeadlineModal}
-              className="inline-flex items-center gap-1 rounded-md border border-[#4F86C6]/30 bg-[#4F86C6]/5 px-2.5 py-1 text-[11px] font-medium text-[#3A6CA8] transition-colors hover:bg-[#4F86C6]/10 dark:text-[#8AB4E8]"
+              className="inline-flex items-center gap-1 rounded-md border border-[#4F86C6]/25 bg-[#4F86C6]/5 px-2.5 py-1 text-[11px] font-medium text-[#3A6CA8] transition-colors hover:bg-[#4F86C6]/10 dark:text-[#8AB4E8]"
             >
               <CalendarClock className="h-3 w-3" />
               改截止
