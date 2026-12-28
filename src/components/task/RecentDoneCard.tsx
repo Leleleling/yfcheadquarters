@@ -70,7 +70,7 @@ export function RecentDoneCard({
         )}
       </div>
       <h3
-        className="mb-1 line-clamp-2 pl-2 text-sm font-semibold leading-5 text-gray-800 dark:text-gray-100"
+        className="mb-1 break-words pl-2 text-sm font-semibold leading-5 text-gray-800 dark:text-gray-100"
         title={task.title}
       >
         {task.title}

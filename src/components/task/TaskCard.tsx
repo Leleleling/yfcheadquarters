@@ -152,62 +152,64 @@ export function TaskCard({
         className={cn('absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full', barCls)}
       />
 
-      {/* 标题行：标题、完成徽标、自建徽标、种类徽标各有独立配色 */}
-      <div className="mb-1.5 flex flex-wrap items-start gap-1 pl-2">
+      {/* 标题独占一行完整显示，徽标与展开按钮另起一行，避免标题被挤到省略号 */}
+      <div className="mb-1.5 pl-2">
         <h3
           className={cn(
-            'min-w-0 flex-1 truncate text-sm font-semibold leading-5',
+            'break-words text-sm font-semibold leading-5',
             isDone ? 'text-gray-500' : 'text-gray-900',
           )}
           title={task.title}
         >
           {task.title}
         </h3>
-        {isDone && (
-          <span
-            className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-300"
-            title={task.completed_at ? `完成于 ${formatDateTime(task.completed_at)}` : '已完成'}
-          >
-            ✓ 已完成
-          </span>
-        )}
-        {isSelfAssigned && (
-          <span
-            className="shrink-0 rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-violet-600 dark:text-violet-300"
-            title={
-              task.created_by === me.id
-                ? '自己创建并负责的任务'
-                : '由负责人自己创建的任务'
-            }
-          >
-            自建
-          </span>
-        )}
-        <span
-          className={cn(
-            'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none',
-            categoryTone(task.category),
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {isDone && (
+            <span
+              className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-300"
+              title={task.completed_at ? `完成于 ${formatDateTime(task.completed_at)}` : '已完成'}
+            >
+              ✓ 已完成
+            </span>
           )}
-          title={`任务种类：${task.category}`}
-        >
-          {task.category}
-        </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleExpanded();
-          }}
-          className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-brand-soft px-2 text-[11px] font-semibold text-brand-deep ring-1 ring-inset ring-brand/25 transition-colors hover:bg-brand/15"
-          aria-expanded={expanded}
-          aria-label={expanded ? '收起任务详情' : '展开任务详情'}
-          title={expanded ? '收起详情' : '展开详情'}
-        >
-          {expanded ? '收起' : '展开'}
-          <ChevronDown
-            className={cn('h-3 w-3 transition-transform', expanded && 'rotate-180')}
-          />
-        </button>
+          {isSelfAssigned && (
+            <span
+              className="shrink-0 rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-violet-600 dark:text-violet-300"
+              title={
+                task.created_by === me.id
+                  ? '自己创建并负责的任务'
+                  : '由负责人自己创建的任务'
+              }
+            >
+              自建
+            </span>
+          )}
+          <span
+            className={cn(
+              'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none',
+              categoryTone(task.category),
+            )}
+            title={`任务种类：${task.category}`}
+          >
+            {task.category}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleExpanded();
+            }}
+            className="ml-auto inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-brand-soft px-2 text-[11px] font-semibold text-brand-deep ring-1 ring-inset ring-brand/25 transition-colors hover:bg-brand/15"
+            aria-expanded={expanded}
+            aria-label={expanded ? '收起任务详情' : '展开任务详情'}
+            title={expanded ? '收起详情' : '展开详情'}
+          >
+            {expanded ? '收起' : '展开'}
+            <ChevronDown
+              className={cn('h-3 w-3 transition-transform', expanded && 'rotate-180')}
+            />
+          </button>
+        </div>
       </div>
 
       {/* 信息区：收起时只显示关系/截止/负责人；点击卡片或箭头展开完整信息 */}
