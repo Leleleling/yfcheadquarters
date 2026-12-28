@@ -281,7 +281,7 @@ export default function TaskWall() {
   }, [recentDone.length]);
 
   const scrollStrip = (dir: -1 | 1) => {
-    stripRef.current?.scrollBy({ left: dir * 280, behavior: 'smooth' });
+    stripRef.current?.scrollBy({ left: dir * 228, behavior: 'smooth' });
   };
 
   const persistDismissed = (next: Set<string>) => {
@@ -315,7 +315,67 @@ export default function TaskWall() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
-      <TimeStatusPicker className="mb-3" />
+      {/* 最近完成：放在时间状态上方，横滑紧凑条，不占首屏高度 */}
+      {!isLoading && recentDone.length > 0 && (
+        <section aria-label="最近完成" className="mb-2.5">
+          <div className="mb-1 flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <CheckCircle2 className="h-3 w-3" />
+              最近完成
+            </span>
+            <span className="text-[11px] text-gray-400">
+              {recentDone.length} 个 · 点个表情鼓励队友
+            </span>
+            <button
+              type="button"
+              onClick={dismissAllRecent}
+              className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium text-gray-500 transition-colors hover:bg-emerald-500/10 hover:text-emerald-700"
+              title="把这些卡片全部标为已读，从最近完成中移出"
+            >
+              <CheckCheck className="h-3 w-3" />
+              全部已读
+            </button>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => scrollStrip(-1)}
+                disabled={!canLeft}
+                className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
+                aria-label="向左滑动最近完成"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollStrip(1)}
+                disabled={!canRight}
+                className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
+                aria-label="向右滑动最近完成"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          <div
+            ref={stripRef}
+            onScroll={updateArrows}
+            className="tp-hscroll flex snap-x snap-mandatory gap-2 overflow-x-auto pb-0.5"
+          >
+            {recentDone.map((task) => (
+              <RecentDoneCard
+                key={task.id}
+                task={task}
+                me={profile}
+                highlight={highlightId === task.id}
+                profilesById={profilesById}
+                onDismiss={dismissRecent}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <TimeStatusPicker className="mb-2.5" />
 
       {/* 筛选条：搜索 + 种类 + 多个范围开关 */}
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
@@ -411,66 +471,6 @@ export default function TaskWall() {
         <div className="py-20 text-center text-gray-400">暂无任务</div>
       ) : (
         <div>
-          {/* 最近完成：横向滑动，独立于下面的任务列表 */}
-          {recentDone.length > 0 && (
-            <section aria-label="最近完成" className="mb-6">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  最近完成
-                </span>
-                <span className="text-xs text-gray-400">
-                  {recentDone.length} 个 · 点个表情鼓励队友
-                </span>
-                <button
-                  type="button"
-                  onClick={dismissAllRecent}
-                  className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-gray-500 transition-colors hover:bg-emerald-500/10 hover:text-emerald-700"
-                  title="把这些卡片全部标为已读，从最近完成中移出"
-                >
-                  <CheckCheck className="h-3.5 w-3.5" />
-                  全部已读
-                </button>
-                <div className="ml-auto flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => scrollStrip(-1)}
-                    disabled={!canLeft}
-                    className="flex h-7 w-7 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
-                    aria-label="向左滑动最近完成"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollStrip(1)}
-                    disabled={!canRight}
-                    className="flex h-7 w-7 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
-                    aria-label="向右滑动最近完成"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div
-                ref={stripRef}
-                onScroll={updateArrows}
-                className="tp-hscroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1"
-              >
-                {recentDone.map((task) => (
-                  <RecentDoneCard
-                    key={task.id}
-                    task={task}
-                    me={profile}
-                    highlight={highlightId === task.id}
-                    profilesById={profilesById}
-                    onDismiss={dismissRecent}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
           {/* 待办任务：只放未完成任务，紧凑网格 */}
           <section aria-label="待办任务">
             <div className="mb-2.5 flex items-center gap-2">

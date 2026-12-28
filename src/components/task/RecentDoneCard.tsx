@@ -39,12 +39,12 @@ export function RecentDoneCard({
     <article
       id={`recent-task-${task.id}`}
       className={cn(
-        'relative flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3 shadow-sm transition-colors dark:bg-emerald-500/[0.06]',
+        'relative flex w-[220px] shrink-0 snap-start flex-col rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-2 shadow-sm transition-colors dark:bg-emerald-500/[0.06]',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
     >
-      <span className="absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full bg-emerald-500" />
-      <div className="mb-1.5 flex items-center gap-1.5 pl-2">
+      <span className="absolute left-0 top-2 h-[calc(100%-1rem)] w-1 rounded-full bg-emerald-500" />
+      <div className="mb-1 flex items-center gap-1 pl-2">
         <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-300">
           ✓ 已完成
         </span>
@@ -61,7 +61,7 @@ export function RecentDoneCard({
               e.stopPropagation();
               onDismiss(task.id);
             }}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-emerald-500/15 hover:text-emerald-700"
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-emerald-500/15 hover:text-emerald-700"
             aria-label="已读，移出最近完成"
             title="已读，移出最近完成"
           >
@@ -70,15 +70,15 @@ export function RecentDoneCard({
         )}
       </div>
       <h3
-        className="mb-1 break-words pl-2 text-sm font-semibold leading-5 text-gray-800 dark:text-gray-100"
+        className="mb-0.5 break-words pl-2 text-[13px] font-semibold leading-[18px] text-gray-800 dark:text-gray-100"
         title={task.title}
       >
         {task.title}
       </h3>
-      <div className="mb-2 flex flex-wrap items-center gap-1 pl-2 text-[11px] text-gray-500">
+      <div className="mb-1 flex flex-wrap items-center gap-1 pl-2 text-[10px] text-gray-500">
         <span
           className={cn(
-            'rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ring-1 ring-inset',
+            'rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none',
             categoryTone(task.category),
           )}
         >
@@ -95,7 +95,7 @@ export function RecentDoneCard({
         ) : null}
       </div>
       <div className="mt-auto">
-        <ReactionBar task={task} profilesById={profilesById} />
+        <ReactionBar task={task} profilesById={profilesById} dense />
       </div>
     </article>
   );
