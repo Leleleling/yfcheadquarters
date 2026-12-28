@@ -5,10 +5,8 @@ import {
   ChevronDown,
   Clock3,
   Pencil,
-  Sparkles,
   Trash2,
   UserRound,
-  UsersRound,
 } from 'lucide-react';
 import { deriveColor, COLOR_META } from '../../lib/deriveColor';
 import { categoryTone } from '../../lib/taskStyle';
@@ -19,7 +17,6 @@ import {
   useDelayTask,
   useDeleteTask,
 } from '../../hooks/queries/useTaskActions';
-import { UserAvatar } from '../common/UserAvatar';
 import { TaskCreateModal } from './TaskCreateModal';
 import { ReactionBar } from './ReactionBar';
 import { renderSimpleMarkdown } from '../../lib/markdown';
@@ -124,6 +121,7 @@ export function TaskCard({
   const isSelfAssigned =
     !!task.target_user_id && task.target_user_id === task.created_by;
   const isDone = task.status === 'done';
+  const isMine = task.target_user_id === me.id;
   // 已完成任务统一用绿色完成条 + 灰色卡面 + 「✓ 已完成」徽标，与「其他组的任务」（灰条）区分开
   const barCls = isDone ? 'bg-emerald-500' : COLOR_META[color].bar;
   const showActions =
@@ -212,7 +210,7 @@ export function TaskCard({
         </div>
       </div>
 
-      {/* 信息区：收起时只显示关系/截止/负责人；点击卡片或箭头展开完整信息 */}
+      {/* 信息区：只列一次同一类信息；关系徽标/自建徽标/种类徽标已在标题区给出 */}
       {expanded ? (
         <div className="mb-2 space-y-1 pl-2 text-[11px]">
           <InfoRow
@@ -239,7 +237,8 @@ export function TaskCard({
             )}
           </InfoRow>
 
-          {task.targetUser && (
+          {/* 「指派给我」已由上方关系行说明，避免同一张卡重复显示两次 */}
+          {task.targetUser && !isMine && (
             <InfoRow
               icon={<UserRound className="h-2.5 w-2.5" />}
               tone="bg-[#4F86C6]/10 text-[#3A6CA8] ring-[#4F86C6]/20 dark:text-[#8AB4E8]"
@@ -265,25 +264,6 @@ export function TaskCard({
             </span>
           </InfoRow>
 
-          {isSelfAssigned && (
-            <InfoRow
-              icon={<Sparkles className="h-2.5 w-2.5" />}
-              tone="bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300"
-            >
-              <span className="font-medium text-violet-600 dark:text-violet-300">
-                本人自建任务
-              </span>
-            </InfoRow>
-          )}
-
-          {task.target_group_id === null && task.target_user_id === null && (
-            <InfoRow
-              icon={<UsersRound className="h-2.5 w-2.5" />}
-              tone="bg-[#4E9A7C]/10 text-[#377A5F] ring-[#4E9A7C]/20 dark:text-[#7FC5A6]"
-            >
-              <span className="font-medium text-[#377A5F] dark:text-[#7FC5A6]">全员可见</span>
-            </InfoRow>
-          )}
         </div>
       ) : (
         <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-2 text-[11px]">
@@ -309,13 +289,11 @@ export function TaskCard({
               已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
             </span>
           )}
-          {task.targetUser && (
+          {task.targetUser && !isMine && (
             <span className="inline-flex items-center gap-1 text-[#3A6CA8] dark:text-[#8AB4E8]">
               <UserRound className="h-3 w-3" />
               指派给
-              <span className="font-semibold">
-                {task.targetUser.id === me.id ? '你' : task.targetUser.display_name}
-              </span>
+              <span className="font-semibold">{task.targetUser.display_name}</span>
             </span>
           )}
         </div>
@@ -325,27 +303,6 @@ export function TaskCard({
       {expanded && task.notes && (
         <div className="mb-2 line-clamp-2 rounded border-l-2 border-amber-400/70 bg-amber-500/[0.06] px-2 py-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
           {renderSimpleMarkdown(task.notes)}
-        </div>
-      )}
-
-      {/* 认领区：展开后显示，独立的浅灰底小条 */}
-      {expanded && (
-        <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-black/[0.025] px-1.5 py-1 dark:bg-white/[0.04]">
-          <span className="shrink-0 text-[10px] font-medium text-gray-500">认领</span>
-          <div className="flex -space-x-1.5">
-            {task.claimants.length === 0 ? (
-              <span className="text-[11px] text-gray-400">暂无认领者</span>
-            ) : (
-              task.claimants.map((c) => (
-                <UserAvatar key={c.id} user={c} size={22} className="ring-2 ring-white" />
-              ))
-            )}
-          </div>
-          {task.claimants[0]?.talents?.length ? (
-            <span className="rounded bg-sun-soft px-1 py-0.5 text-[10px] font-medium leading-none text-[#A86A00] dark:text-amber-300">
-              {task.claimants[0].talents.join(' ')}
-            </span>
-          ) : null}
         </div>
       )}
 
@@ -428,7 +385,8 @@ export function TaskCard({
         </div>
       )}
 
-      <ReactionBar task={task} profilesById={profilesById} compact />
+      {/* 鼓励只在已完成任务上出现 */}
+      {isDone && <ReactionBar task={task} profilesById={profilesById} compact />}
 
       <Modal
         open={deadlineOpen}

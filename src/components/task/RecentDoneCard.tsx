@@ -92,9 +92,7 @@ export function RecentDoneCard({
           <span className="truncate">
             {owner.id === me.id ? '你' : owner.display_name} 负责
           </span>
-        ) : (
-          <span className="truncate">已完成</span>
-        )}
+        ) : null}
       </div>
       <div className="mt-auto">
         <ReactionBar task={task} profilesById={profilesById} />
