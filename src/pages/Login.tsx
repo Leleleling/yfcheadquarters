@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { ExternalLink } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import type { Profile } from '../types/database';
@@ -9,15 +10,21 @@ import { Logo } from '../components/common/Logo';
 import { Modal } from '../components/ui/Modal';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
+import { useToast } from '../components/ui/Toast';
 import { ROLE_LABEL } from '../types/database';
+
+const FORGOT_PASSWORD_URL =
+  'https://teams.cloud.microsoft/l/message/19:065897b3ab874f9398ec5ea8c52ab397@thread.tacv2/1794883025910?tenantId=c02857c0-4c7f-497a-a5dd-07cf333725e2&groupId=45332733-c7b9-4f57-b40b-926cc2168bd7&parentMessageId=1794883025910&teamName=BLSO&channelName=0%20Youth%20for%20Christ%20%E7%A4%BE%E5%AA%92%E9%A1%B9%E7%9B%AE&createdTime=1794883025910&ngc=true';
 
 export default function Login() {
   const navigate = useNavigate();
   const { signIn } = useAuth();
+  const toast = useToast();
   const [selected, setSelected] = useState<Profile | null>(null);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const { data: profiles = [], isLoading } = useQuery({
     queryKey: ['profiles'],
@@ -46,6 +53,15 @@ export default function Login() {
       setError('PIN 错误，请重试');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(FORGOT_PASSWORD_URL);
+      toast.success('链接已复制');
+    } catch {
+      toast.error('复制失败，请手动选中链接复制');
     }
   }
 
@@ -97,12 +113,57 @@ export default function Login() {
           className="text-center text-2xl tracking-[0.5em]"
         />
         {error && <p className="mt-2 text-sm text-brand">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setSelected(null)}>
-            取消
+        <div className="mt-5 flex justify-between gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setForgotOpen(true)}>
+            忘记密码？
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '登录中…' : '登录'}
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={() => setSelected(null)}>
+              取消
+            </Button>
+            <Button onClick={handleSubmit} disabled={submitting}>
+              {submitting ? '登录中…' : '登录'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <button
+        type="button"
+        onClick={() => setForgotOpen(true)}
+        className="mt-6 text-xs font-medium text-gray-400 underline-offset-4 transition-colors hover:text-brand hover:underline"
+      >
+        忘记密码？
+      </button>
+
+      <Modal
+        open={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title="忘记密码"
+        subtitle="PIN 重置请联系管理员，或打开下方团队消息链接"
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          忘记登录 PIN 或需要重置账号？请通过以下链接查看管理员发布的重置指引：
+        </p>
+        <a
+          href={FORGOT_PASSWORD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 flex items-center gap-2 rounded-xl border border-brand/20 bg-brand-soft/60 px-3 py-2.5 text-sm font-semibold text-brand-deep transition-colors hover:bg-brand/15 dark:text-[#F09A91]"
+        >
+          <ExternalLink className="h-4 w-4 shrink-0" />
+          打开重置指引（Teams 消息）
+        </a>
+        <div className="mt-3 flex items-center gap-2">
+          <input
+            readOnly
+            value={FORGOT_PASSWORD_URL}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label="密码重置链接"
+            className="tp-surface tp-border h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-[11px] text-gray-500 outline-none"
+          />
+          <Button variant="outline" size="sm" onClick={() => void copyLink()}>
+            复制链接
           </Button>
         </div>
       </Modal>
