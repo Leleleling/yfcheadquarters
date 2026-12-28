@@ -20,6 +20,7 @@ import { useCalendarTasks } from '../hooks/useCalendarTasks';
 import { useAuth } from '../context/AuthContext';
 import { TaskCard } from '../components/task/TaskCard';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
+import { TimeStatusPicker } from '../components/task/TimeStatusPicker';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { cn } from '../components/ui/cn';
@@ -221,6 +222,8 @@ export default function Calendar() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
+      <TimeStatusPicker className="mb-3" />
+
       {/* 颜色说明：与任务墙同一套派生规则 */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
         <span className="font-medium text-gray-600">颜色说明：</span>

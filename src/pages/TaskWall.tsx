@@ -9,6 +9,7 @@ import { TASK_TYPE_OPTIONS, type Profile, type Reaction, type Task } from '../ty
 import { TaskCard } from '../components/task/TaskCard';
 import { RecentDoneCard } from '../components/task/RecentDoneCard';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
+import { TimeStatusPicker } from '../components/task/TimeStatusPicker';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { cn } from '../components/ui/cn';
@@ -314,6 +315,8 @@ export default function TaskWall() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
+      <TimeStatusPicker className="mb-3" />
+
       {/* 筛选条：搜索 + 种类 + 多个范围开关 */}
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <Input
