@@ -4,6 +4,8 @@ import {
   CalendarClock,
   Check,
   Clock3,
+  Lock,
+  LockOpen,
   Pencil,
   Trash2,
   UserRound,
@@ -20,6 +22,7 @@ import {
 import { TaskCreateModal } from './TaskCreateModal';
 import { ReactionBar } from './ReactionBar';
 import { renderSimpleMarkdown } from '../../lib/markdown';
+import { useLockedTasks } from '../../lib/lockedTasks';
 import { daysOverdue, formatDateTime, fromLocalInputValue, toLocalInputValue } from '../../lib/format';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -74,7 +77,9 @@ export function TaskCard({
   const hoverDriven = hasHover && !defaultExpanded;
   const [hoverExpanded, setHoverExpanded] = useState(false);
   const [clickExpanded, setClickExpanded] = useState(defaultExpanded);
-  const expanded = hoverDriven ? hoverExpanded : clickExpanded;
+  const { ids: lockedIds, toggle: toggleLock } = useLockedTasks(me.id);
+  const locked = lockedIds.has(task.id);
+  const expanded = locked || (hoverDriven ? hoverExpanded : clickExpanded);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -177,12 +182,32 @@ export function TaskCard({
       <span
         className={cn('absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full', barCls)}
       />
+      {!defaultExpanded && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleLock(task.id);
+          }}
+          aria-label={locked ? '解锁展开' : '锁定展开'}
+          aria-pressed={locked}
+          title={locked ? '已锁定展开，点击解锁' : '锁定展开（移开鼠标也保持展开）'}
+          className={cn(
+            'absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md transition-colors',
+            locked
+              ? 'bg-brand text-white shadow-sm shadow-brand/20'
+              : 'text-gray-400 hover:bg-black/5 hover:text-brand dark:hover:bg-white/10',
+          )}
+        >
+          {locked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+        </button>
+      )}
 
       {/* 标题独占一行完整显示，徽标另起一行，避免标题被挤到省略号 */}
       <div className="mb-1.5 pl-2">
         <h3
           className={cn(
-            'break-words text-sm font-semibold leading-5',
+            'break-words pr-6 text-sm font-semibold leading-5',
             isDone ? 'text-gray-500' : 'text-gray-900',
           )}
           title={task.title}

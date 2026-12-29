@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, LockOpen, Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLockedTasks } from '../lib/lockedTasks';
 import { useAuth } from '../context/AuthContext';
 import { deriveColor, COLOR_ORDER, COLOR_META, type TaskColor } from '../lib/deriveColor';
 import { TASK_TYPE_OPTIONS, type Profile, type Reaction, type Task } from '../types/database';
@@ -44,6 +45,7 @@ const SCOPE_HINT: Record<Scope, string> = {
 
 export default function TaskWall() {
   const { profile } = useAuth();
+  const { ids: lockedIds, clearAll: clearAllLocks } = useLockedTasks(profile?.id);
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string>('all');
   const [scope, setScope] = useState<Scope>('all');
@@ -444,10 +446,24 @@ export default function TaskWall() {
             清除筛选
           </Button>
         )}
-        <Button onClick={() => setCreateOpen(true)} size="sm" className="ml-auto h-10 shrink-0">
-          <Plus className="h-4 w-4" />
-          新建任务
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          {lockedIds.size > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={clearAllLocks}
+              className="h-10"
+              title="解除所有卡片的锁定展开"
+            >
+              <LockOpen className="h-3.5 w-3.5" />
+              移除所有锁定（{lockedIds.size}）
+            </Button>
+          )}
+          <Button onClick={() => setCreateOpen(true)} size="sm" className="h-10 shrink-0">
+            <Plus className="h-4 w-4" />
+            新建任务
+          </Button>
+        </div>
       </div>
 
       {/* 颜色图例：压缩成一行，不抢首屏 */}
