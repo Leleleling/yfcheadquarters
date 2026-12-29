@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUpRight,
   Globe2,
   Lightbulb,
   Loader2,
   Lock,
+  MessagesSquare,
   Pencil,
   Search,
   Sparkles,
@@ -17,8 +21,12 @@ import {
   useSubmitIdea,
   useToggleIdeaReaction,
   useUpdateIdea,
+  useIdeaTaskLinks,
+  projectIdeaAsTask,
   type IdeaDraft,
 } from '../hooks/queries/useIdeas';
+import { TaskCreateModal } from '../components/task/TaskCreateModal';
+import { supabase } from '../lib/supabase';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -297,15 +305,24 @@ function IdeaDetail({
   idea,
   me,
   canManage,
+  canProject,
+  linkedTasks,
   onEdit,
   onDelete,
+  onDiscuss,
+  onProject,
 }: {
   idea: IdeaWithRelations;
   me: Profile;
   canManage: boolean;
+  canProject: boolean;
+  linkedTasks: { id: string; title: string }[];
   onEdit: () => void;
   onDelete: () => void;
+  onDiscuss: () => void;
+  onProject: () => void;
 }) {
+  const navigate = useNavigate();
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -374,13 +391,42 @@ function IdeaDetail({
         <ReactionRow idea={idea} meId={me.id} />
       </div>
 
-      <div className="space-y-1.5 text-[11px] text-gray-400">
-        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-black/10 px-3 py-2 dark:border-white/10">
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onDiscuss}>
+            <MessagesSquare className="h-3.5 w-3.5" />
+            到聊天讨论
+          </Button>
+          {canProject && (
+            <Button size="sm" onClick={onProject}>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+              转为任务
+            </Button>
+          )}
+        </div>
+        {linkedTasks.length > 0 && (
+          <div className="rounded-lg bg-black/[0.025] px-3 py-2 dark:bg-white/[0.03]">
+            <div className="mb-1 text-[11px] font-medium text-gray-500">
+              已立项任务（{linkedTasks.length}）
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {linkedTasks.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => navigate(`/?focus=${t.id}`)}
+                  className="max-w-full truncate rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-medium text-brand-deep"
+                  title={`打开任务：${t.title}`}
+                >
+                  📋 {t.title} →
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-black/10 px-3 py-2 text-[11px] text-gray-400 dark:border-white/10">
           <Sparkles className="h-3.5 w-3.5 shrink-0" />
           AI 整理 / 分类建议 / 脑暴 · 后续阶段开放
-        </div>
-        <div className="rounded-lg border border-dashed border-black/10 px-3 py-2 dark:border-white/10">
-          关联任务与聊天讨论 · 下一阶段开放
         </div>
       </div>
 
@@ -407,6 +453,9 @@ function IdeaDetail({
 
 export default function Ideas() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const qc = useQueryClient();
   const { data: ideas = [], isLoading, isError, error } = useIdeas();
   const submit = useSubmitIdea();
   const update = useUpdateIdea();
@@ -418,7 +467,14 @@ export default function Ideas() {
   const [query, setQuery] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [projectingId, setProjectingId] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+
+  // 聊天引用卡片 / 通知等深链：/ideas?idea=<id> 直接打开详情
+  const ideaParam = searchParams.get('idea');
+  useEffect(() => {
+    if (ideaParam) setDetailId(ideaParam);
+  }, [ideaParam]);
 
   const stats = useMemo(() => {
     const byCat = new Map<IdeaCategory, number>();
@@ -441,8 +497,32 @@ export default function Ideas() {
 
   const detail = ideas.find((i) => i.id === detailId) ?? null;
   const editing = ideas.find((i) => i.id === editingId) ?? null;
+  const projecting = ideas.find((i) => i.id === projectingId) ?? null;
+  const { data: linkedTaskIds = [] } = useIdeaTaskLinks(detail);
+  const { data: refTasks = [] } = useQuery({
+    queryKey: ['ref-tasks'],
+    queryFn: async () => {
+      const { data } = await supabase.from('tasks').select('id,title');
+      return (data ?? []) as { id: string; title: string }[];
+    },
+  });
+  const linkedTasks = linkedTaskIds.map((id) => ({
+    id,
+    title: refTasks.find((t) => t.id === id)?.title ?? '已关联任务',
+  }));
 
   if (!profile) return null;
+
+  const canProject = isAdmin(profile) || profile.role === 'L2_leader';
+
+  const closeDetail = () => {
+    setDetailId(null);
+    if (ideaParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('idea');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const submitNew = (newDraft: IdeaDraft) => {
     submit.mutate(newDraft, {
@@ -598,7 +678,7 @@ export default function Ideas() {
 
       <Modal
         open={!!detail}
-        onClose={() => setDetailId(null)}
+        onClose={closeDetail}
         title={detail?.title ?? ''}
         subtitle="想法详情"
         variant="sheet"
@@ -609,11 +689,21 @@ export default function Ideas() {
             idea={detail}
             me={profile}
             canManage={canManageIdea(detail, profile)}
+            canProject={canProject}
+            linkedTasks={linkedTasks}
             onEdit={() => {
               setEditingId(detail.id);
-              setDetailId(null);
+              closeDetail();
             }}
             onDelete={() => deleteIdea(detail.id)}
+            onDiscuss={() => {
+              closeDetail();
+              navigate(`/chat?ref=idea:${detail.id}`);
+            }}
+            onProject={() => {
+              setProjectingId(detail.id);
+              closeDetail();
+            }}
           />
         )}
       </Modal>
@@ -641,6 +731,21 @@ export default function Ideas() {
           />
         )}
       </Modal>
+
+      {projecting && (
+        <TaskCreateModal
+          open
+          onClose={() => setProjectingId(null)}
+          prefill={{ title: projecting.title, notes: projecting.content }}
+          onCreateFromIdea={async (draft) => {
+            const taskId = await projectIdeaAsTask({ ideaId: projecting.id, ...draft });
+            void qc.invalidateQueries({ queryKey: ['ideas'], refetchType: 'all' });
+            void qc.invalidateQueries({ queryKey: ['tasks'] });
+            void qc.invalidateQueries({ queryKey: ['idea-tasks'] });
+            return taskId;
+          }}
+        />
+      )}
     </div>
   );
 }

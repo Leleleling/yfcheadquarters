@@ -234,7 +234,7 @@ export function useDeleteIdea() {
   });
 }
 
-/** 转任务成功后回写立项状态。 */
+/** 转任务成功后回写立项状态（第一阶段的兼容路径）。 */
 export function useMarkIdeaProjected() {
   const qc = useQueryClient();
   return useMutation({
@@ -246,5 +246,77 @@ export function useMarkIdeaProjected() {
       if (error) throw error;
     },
     onSuccess: () => refreshIdeas(qc),
+  });
+}
+
+export interface IdeaTaskDraft {
+  ideaId: string;
+  title: string;
+  category: string;
+  dueAt: string;
+  targetGroupId: string | null;
+  targetUserId: string | null;
+  notes: string | null;
+}
+
+/**
+ * 第二阶段「想法转任务」：优先走原子 RPC（建任务 + 写来源 + 立项一次完成）；
+ * 后端尚未部署 project_idea_as_task 时降级到第一阶段的 insert + mark_idea_projected。
+ */
+export async function projectIdeaAsTask(d: IdeaTaskDraft): Promise<string> {
+  const rpc = await supabase.rpc('project_idea_as_task', {
+    p_idea_id: d.ideaId,
+    p_title: d.title,
+    p_category: d.category,
+    p_due_at: d.dueAt,
+    p_target_group_id: d.targetGroupId,
+    p_target_user_id: d.targetUserId,
+    p_notes: d.notes,
+  });
+  if (!rpc.error) return rpc.data as string;
+
+  const rpcMissing = /Could not find the function|does not exist|PGRST202/i.test(rpc.error.message);
+  if (!rpcMissing) throw rpc.error;
+
+  const { data: authData } = await supabase.auth.getUser();
+  const myId = authData.user?.id;
+  if (!myId) throw new Error('未登录');
+  const { data: created, error: insertErr } = await supabase
+    .from('tasks')
+    .insert({
+      title: d.title,
+      category: d.category,
+      due_at: d.dueAt,
+      target_group_id: d.targetGroupId,
+      target_user_id: d.targetUserId,
+      notes: d.notes,
+      created_by: myId,
+      status: 'open',
+      completed_at: null,
+      min_claimants: 1,
+      max_claimants: 1,
+    })
+    .select('id')
+    .single();
+  if (insertErr) throw insertErr;
+  const { error: markErr } = await supabase.rpc('mark_idea_projected', {
+    p_idea_id: d.ideaId,
+    p_task_id: (created as { id: string }).id,
+  });
+  if (markErr) throw new Error('任务已创建，但立项标记失败：' + markErr.message);
+  return (created as { id: string }).id;
+}
+
+/** 想法已关联的任务 id（第二阶段 idea_tasks 表；未部署时回退到 ideas.task_id）。 */
+export function useIdeaTaskLinks(idea: IdeaWithRelations | null) {
+  return useQuery({
+    queryKey: ['idea-tasks', idea?.id],
+    enabled: !!idea,
+    queryFn: async (): Promise<string[]> => {
+      const { data } = await supabase.from('idea_tasks').select('idea_id,task_id');
+      const links = (data ?? []) as { idea_id: string; task_id: string }[];
+      const ids = links.filter((l) => l.idea_id === idea?.id).map((l) => l.task_id);
+      return ids.length ? ids : idea?.task_id ? [idea.task_id] : [];
+    },
   });
 }

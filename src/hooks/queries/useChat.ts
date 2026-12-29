@@ -67,18 +67,38 @@ export async function sendMessage(input: {
   content: string | null;
   content_type: Message['content_type'];
   referenced_task_id?: string | null;
+  referenced_idea_id?: string | null;
+  topic_root_id?: string | null;
   queryClient?: QueryClient;
 }) {
-  const payload = {
+  const payload: Record<string, unknown> = {
     conversation_key: input.conversationKey,
     sender_id: input.senderId,
     content: input.content,
     content_type: input.content_type,
     ...(input.referenced_task_id ? { referenced_task_id: input.referenced_task_id } : {}),
+    ...(input.referenced_idea_id ? { referenced_idea_id: input.referenced_idea_id } : {}),
+    ...(input.topic_root_id ? { topic_root_id: input.topic_root_id } : {}),
   };
-  console.log('[chat] insert payload', payload);
-  const { data, error } = await supabase.from('messages').insert(payload).select().single();
-  if (error) throw error;
+  let data: Message | null = null;
+  let error: { message: string } | null = null;
+  // 第二阶段后端列尚未部署时（42703 column ... does not exist），去掉缺失列重试，
+  // 正文里已带「💡 想法：标题」等可读提示，因此降级后消息仍可理解。
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const res = await supabase.from('messages').insert(payload).select().single();
+    if (!res.error) {
+      data = res.data as Message;
+      error = null;
+      break;
+    }
+    error = res.error;
+    const missing =
+      /column messages\.(\w+) does not exist/.exec(res.error.message)?.[1] ??
+      /Could not find the '(\w+)' column of 'messages'/.exec(res.error.message)?.[1];
+    if (!missing || !(missing in payload)) break;
+    delete payload[missing];
+  }
+  if (error || !data) throw new Error(error?.message ?? '发送失败');
   // 主动把新消息写入缓存，发送者无需等待 Realtime 即可立即看到
   input.queryClient?.setQueryData<Message[]>(['messages', input.conversationKey], (old = []) => {
     const row = data as Message;

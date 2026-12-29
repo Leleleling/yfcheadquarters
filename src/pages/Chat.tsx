@@ -1,20 +1,53 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { buildConversations, TOTAL_GROUP, type Conversation } from '../lib/conversation';
+import { buildConversations, groupKey, TOTAL_GROUP, type Conversation } from '../lib/conversation';
 import { sendMessage } from '../hooks/queries/useChat';
+import { useToast } from '../components/ui/Toast';
 import { ConversationList } from '../components/chat/ConversationList';
 import { ChatWindow } from '../components/chat/ChatWindow';
 import type { Profile } from '../types/database';
 
+/** 聊天引用卡片需要 id→标题；只取两列，不拉正文。 */
+function useReferenceTitles(): Map<string, string> {
+  const { data: tasks = [] } = useQuery({
+    queryKey: ['ref-tasks'],
+    queryFn: async () => {
+      const { data } = await supabase.from('tasks').select('id,title');
+      return (data ?? []) as { id: string; title: string }[];
+    },
+  });
+  const { data: ideas = [] } = useQuery({
+    queryKey: ['ref-ideas'],
+    queryFn: async () => {
+      // 第二阶段列/表未部署或 RLS 拒绝时返回空即可，不影响聊天
+      const { data } = await supabase.from('ideas').select('id,title');
+      return (data ?? []) as { id: string; title: string }[];
+    },
+  });
+  return useMemo(
+    () => new Map<string, string>([
+      ...tasks.map((t) => [t.id, t.title] as const),
+      ...ideas.map((i) => [i.id, i.title] as const),
+    ]),
+    [tasks, ideas],
+  );
+}
+
 export default function Chat() {
   const { profile } = useAuth();
   const qc = useQueryClient();
+  const toast = useToast();
   const [selected, setSelected] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const forwardId = searchParams.get('forward');
+  // 「到聊天讨论」带入：?ref=task:<id> 或 ?ref=idea:<id>
+  const refParam = searchParams.get('ref');
+  const refType = refParam?.startsWith('task:') ? 'task' : refParam?.startsWith('idea:') ? 'idea' : null;
+  const refId = refParam ? refParam.slice(refParam.indexOf(':') + 1) : null;
+  const [sendingRef, setSendingRef] = useState(false);
 
   const { data: profiles = [] } = useQuery({
     queryKey: ['profiles'],
@@ -30,6 +63,7 @@ export default function Chat() {
     () => (profile ? buildConversations(profile, profiles) : []),
     [profile, profiles],
   );
+  const refTitles = useReferenceTitles();
 
   const { data: forwardTask } = useQuery({
     queryKey: ['task', forwardId],
@@ -45,10 +79,24 @@ export default function Chat() {
     },
   });
 
+  const myGroupConvKey = profile?.group_id ? groupKey(profile.group_id) : null;
+
+  // 带引用进入聊天时默认停在本组群，绝不默认发到总群
+  useEffect(() => {
+    if (!refParam || !profile) return;
+    setSelected((cur) => cur ?? myGroupConvKey ?? conversations[0]?.key ?? null);
+  }, [refParam, profile, myGroupConvKey, conversations]);
+
   if (!profile) return null;
 
   const activeKey = selected ?? (forwardId ? TOTAL_GROUP : conversations[0]?.key ?? null);
   const activeConv = conversations.find((c) => c.key === activeKey) ?? null;
+  const refTitle = refId ? refTitles.get(refId) ?? null : null;
+
+  function clearRefParam() {
+    searchParams.delete('ref');
+    setSearchParams(searchParams);
+  }
 
   async function sendForward() {
     if (!forwardTask || !activeKey) return;
@@ -64,6 +112,30 @@ export default function Chat() {
     setSearchParams(searchParams);
   }
 
+  /** 「到聊天讨论」：先选已有会话，再确认发送；不自动建群、不默认总群。 */
+  async function sendPendingRef(conversationKey: string) {
+    if (!refId || !refType || !refTitle || sendingRef) return;
+    setSendingRef(true);
+    try {
+      await sendMessage({
+        conversationKey,
+        senderId: profile!.id,
+        content: `${refType === 'idea' ? '💡 想法：' : '📋 任务：'}${refTitle}`,
+        content_type: 'text',
+        ...(refType === 'task'
+          ? { referenced_task_id: refId }
+          : { referenced_idea_id: refId }),
+        queryClient: qc,
+      });
+      toast.success(`已发送到${conversations.find((c) => c.key === conversationKey)?.label ?? '会话'}`);
+      clearRefParam();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : '发送失败');
+    } finally {
+      setSendingRef(false);
+    }
+  }
+
   return (
     <div className="flex h-full overflow-hidden rounded-2xl border border-black/5 bg-[var(--tp-surface)]">
       <ConversationList conversations={conversations} selectedKey={activeKey} onSelect={setSelected} />
@@ -74,7 +146,14 @@ export default function Chat() {
           me={profile}
           profilesById={profilesById}
           members={profiles}
+          refTitles={refTitles}
+          conversations={conversations}
           forward={forwardTask ? { title: forwardTask.title, onSend: sendForward } : null}
+          pendingRef={
+            refId && refType && refTitle
+              ? { kind: refType, title: refTitle, onSend: sendPendingRef, onCancel: clearRefParam }
+              : null
+          }
         />
       ) : (
         <div className="flex flex-1 items-center justify-center text-gray-400">

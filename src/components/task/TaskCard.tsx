@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
   Check,
@@ -68,6 +69,7 @@ export function TaskCard({
   defaultExpanded?: boolean;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const navigate = useNavigate();
   const color = useMemo(
     () =>
       deriveColor({
@@ -296,6 +298,22 @@ export function TaskCard({
               <span className="font-semibold">{task.targetUser.display_name}</span>
             </span>
           )}
+        </div>
+      )}
+
+      {expanded && (
+        <div className="mb-2 pl-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/chat?ref=task:${task.id}`);
+            }}
+            className="inline-flex items-center gap-1 rounded-md bg-[#4F86C6]/5 px-2 py-1 text-[11px] font-medium text-[#3A6CA8] transition-colors hover:bg-[#4F86C6]/10 dark:text-[#8AB4E8]"
+            title="到已有聊天会话里讨论这个任务"
+          >
+            💬 到聊天讨论
+          </button>
         </div>
       )}
 

@@ -141,6 +141,18 @@ export interface Message {
   content: string | null;
   content_type: MessageType;
   referenced_task_id: string | null;
+  /** 第二阶段后端契约新增；未部署时该字段不存在（undefined）。 */
+  referenced_idea_id?: string | null;
+  /** 话题起点消息 id；未部署时该字段不存在（undefined）。 */
+  topic_root_id?: string | null;
+  created_at: string;
+}
+
+/** 第二阶段：想法 ↔ 任务 多对多来源关联（前端只读）。 */
+export interface IdeaTaskLink {
+  idea_id: string;
+  task_id: string;
+  created_by: string;
   created_at: string;
 }
 

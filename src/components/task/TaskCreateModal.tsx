@@ -10,6 +10,15 @@ import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 import { Button } from '../ui/Button';
 import { TASK_TYPE_OPTIONS, type Group, type Profile, type TaskType, type TaskWithRelations } from '../../types/database';
+
+export interface IdeaTaskDraftInput {
+  title: string;
+  category: TaskType;
+  dueAt: string;
+  targetGroupId: string | null;
+  targetUserId: string | null;
+  notes: string | null;
+}
 import { cn } from '../ui/cn';
 
 type AssignMode = 'self' | 'group' | 'user';
@@ -29,6 +38,7 @@ export function TaskCreateModal({
   assignTarget,
   onCreated,
   defaultDueAt,
+  onCreateFromIdea,
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,6 +51,8 @@ export function TaskCreateModal({
   onCreated?: (taskId: string) => void;
   /** 新建模式预填的截止日期（日历页点某天新建时带入，ISO 字符串）。 */
   defaultDueAt?: string | null;
+  /** 想法箱「转为任务」：由调用方原子化创建并返回任务 id。 */
+  onCreateFromIdea?: (draft: IdeaTaskDraftInput) => Promise<string>;
 }) {
   const { profile } = useAuth();
   const qc = useQueryClient();
@@ -135,6 +147,17 @@ export function TaskCreateModal({
           targetUserId: finalTargetUserId,
           targetGroupId: finalTargetGroupId,
         });
+      } else if (onCreateFromIdea) {
+        const newId = await onCreateFromIdea({
+          title: title.trim(),
+          category: type,
+          dueAt: new Date(deadline).toISOString(),
+          targetGroupId: finalTargetGroupId,
+          targetUserId: finalTargetUserId,
+          notes: notes.trim() || null,
+        });
+        toast.success('想法已立项为任务');
+        if (newId) onCreated?.(newId);
       } else {
         const { data: created, error } = await supabase
           .from('tasks')
@@ -174,7 +197,15 @@ export function TaskCreateModal({
       open={open}
       onClose={onClose}
       title={editing ? '编辑任务' : '新建任务'}
-      subtitle={editing ? '修改任务信息后保存' : admin ? '可分配给全员 / 任意组 / 指定个人' : '默认给自己建单，组长可分配本组'}
+      subtitle={
+        editing
+          ? '修改任务信息后保存'
+          : onCreateFromIdea
+            ? '由想法立项：确认负责人与截止日期后创建'
+            : admin
+              ? '可分配给全员 / 任意组 / 指定个人'
+              : '默认给自己建单，组长可分配本组'
+      }
     >
       <div className="space-y-4">
         <div>
