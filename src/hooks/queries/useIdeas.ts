@@ -1,13 +1,36 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/ui/Toast';
-import type { Idea, IdeaReaction, IdeaWithRelations, Profile } from '../../types/database';
+import type {
+  Idea,
+  IdeaCategory,
+  IdeaReaction,
+  IdeaVisibility,
+  IdeaWithRelations,
+  Profile,
+} from '../../types/database';
 
 function errMsg(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** 启发箱列表：ideas + profiles + idea_reactions 前端聚合。 */
+/** 延迟刷新，兜底同步后端最终状态；主要反馈由各 mutation 的 setQueryData 即时完成。 */
+function refreshIdeas(qc: QueryClient) {
+  setTimeout(() => void qc.invalidateQueries({ queryKey: ['ideas'], refetchType: 'all' }), 80);
+}
+
+function patchIdeaInCache(
+  qc: QueryClient,
+  ideaId: string,
+  patch: (idea: IdeaWithRelations) => IdeaWithRelations,
+) {
+  qc.setQueryData<IdeaWithRelations[]>(['ideas'], (old = []) =>
+    old.map((i) => (i.id === ideaId ? patch(i) : i)),
+  );
+}
+
+/** 想法箱列表：ideas + profiles + idea_reactions 前端聚合。 */
 export function useIdeas() {
   return useQuery({
     queryKey: ['ideas'],
@@ -49,30 +72,82 @@ export function useIdeas() {
   });
 }
 
-/** 提交想法。 */
+export interface IdeaDraft {
+  title: string;
+  content: string;
+  category: IdeaCategory;
+  visibility: IdeaVisibility;
+}
+
+/** 发布想法。标题、正文、分类与可见范围由后端约束与 RLS 兜底。 */
 export function useSubmitIdea() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { profile } = useAuth();
   return useMutation({
-    mutationFn: async ({ content }: { content: string }) => {
+    mutationFn: async (draft: IdeaDraft): Promise<IdeaWithRelations> => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('未登录');
-      const { error } = await supabase.from('ideas').insert({
-        author_id: user.id,
-        content: content.trim(),
-        status: 'raw',
-      });
+      const { data, error } = await supabase
+        .from('ideas')
+        .insert({
+          author_id: user.id,
+          group_id: profile?.group_id ?? null,
+          title: draft.title.trim(),
+          content: draft.content.trim(),
+          category: draft.category,
+          visibility: draft.visibility,
+        })
+        .select()
+        .single();
       if (error) throw error;
+      return {
+        ...(data as Idea),
+        author: profile ?? null,
+        reactionList: [],
+      };
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['ideas'] });
-      toast.success('已投入启发箱');
+    onSuccess: (created) => {
+      qc.setQueryData<IdeaWithRelations[]>(['ideas'], (old = []) =>
+        old.some((i) => i.id === created.id) ? old : [created, ...old],
+      );
+      refreshIdeas(qc);
+      toast.success('已发布想法');
     },
     onError: (e) => toast.error(errMsg(e)),
   });
 }
 
-/** 触发 AI 清晰化（Edge Function，透传登录态）。 */
+/** 编辑自己的想法（仅标题/正文/分类/可见范围；受保护字段由后端触发器拦截）。 */
+export function useUpdateIdea() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: async ({ ideaId, ...draft }: IdeaDraft & { ideaId: string }): Promise<Idea> => {
+      const { data, error } = await supabase
+        .from('ideas')
+        .update({
+          title: draft.title.trim(),
+          content: draft.content.trim(),
+          category: draft.category,
+          visibility: draft.visibility,
+        })
+        .eq('id', ideaId)
+        .select()
+        .single();
+      if (error) throw error;
+      return data as Idea;
+    },
+    onSuccess: (updated) => {
+      patchIdeaInCache(qc, updated.id, (old) => ({ ...old, ...updated }));
+      refreshIdeas(qc);
+      toast.success('想法已更新');
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+}
+
+/** 触发 AI 清晰化（Edge Function，透传登录态；后续阶段接入）。 */
 export function useAnalyzeIdea() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -86,18 +161,22 @@ export function useAnalyzeIdea() {
         throw new Error(String((data as { error: string }).error));
       }
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['ideas'] });
-    },
+    onSuccess: () => refreshIdeas(qc),
     onError: (e) => toast.error('清晰化失败：' + errMsg(e)),
   });
 }
 
-/** 表情回应开关。 */
+/** 表情回应开关，乐观更新本地计数。 */
 export function useToggleIdeaReaction(meId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ ideaId, emoji }: { ideaId: string; emoji: string }) => {
+    mutationFn: async ({
+      ideaId,
+      emoji,
+    }: {
+      ideaId: string;
+      emoji: string;
+    }): Promise<{ ideaId: string; emoji: string; added: boolean }> => {
       const { data: mine } = await supabase
         .from('idea_reactions')
         .select('id')
@@ -111,14 +190,26 @@ export function useToggleIdeaReaction(meId: string) {
           .delete()
           .eq('id', (mine as { id: string }).id);
         if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('idea_reactions')
-          .insert({ idea_id: ideaId, user_id: meId, emoji });
-        if (error) throw error;
+        return { ideaId, emoji, added: false };
       }
+      const { error } = await supabase
+        .from('idea_reactions')
+        .insert({ idea_id: ideaId, user_id: meId, emoji });
+      if (error) throw error;
+      return { ideaId, emoji, added: true };
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ideas'] }),
+    onSuccess: ({ ideaId, emoji, added }) => {
+      patchIdeaInCache(qc, ideaId, (idea) => {
+        const cur = idea.reactionList.find((r) => r.emoji === emoji);
+        const count = Math.max(0, (cur?.count ?? 0) + (added ? 1 : -1));
+        const rest = idea.reactionList.filter((r) => r.emoji !== emoji);
+        return {
+          ...idea,
+          reactionList: count > 0 ? [...rest, { emoji, count, mine: added }] : rest,
+        };
+      });
+      refreshIdeas(qc);
+    },
   });
 }
 
@@ -130,9 +221,13 @@ export function useDeleteIdea() {
     mutationFn: async (ideaId: string) => {
       const { error } = await supabase.from('ideas').delete().eq('id', ideaId);
       if (error) throw error;
+      return ideaId;
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['ideas'] });
+    onSuccess: (ideaId) => {
+      qc.setQueryData<IdeaWithRelations[]>(['ideas'], (old = []) =>
+        old.filter((i) => i.id !== ideaId),
+      );
+      refreshIdeas(qc);
       toast.success('想法已删除');
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -150,6 +245,6 @@ export function useMarkIdeaProjected() {
       });
       if (error) throw error;
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ideas'] }),
+    onSuccess: () => refreshIdeas(qc),
   });
 }

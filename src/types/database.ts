@@ -60,11 +60,19 @@ export interface Reaction {
   created_at: string;
 }
 
-/** 启发箱：一条想法。status: raw=待整理 analyzed=已整理 projected=已立项 */
+export type IdeaCategory = '内容创意' | '活动策划' | '流程改进' | '资源需求' | '其他';
+export type IdeaVisibility = 'group' | 'all';
+
+/** 想法箱：一条想法。status: raw=待整理 analyzed=已整理 projected=已立项 */
 export interface Idea {
   id: string;
   author_id: string;
+  /** 发布时作者所在组，用于「仅本组可见」；可空。 */
+  group_id: string | null;
+  title: string;
   content: string;
+  category: IdeaCategory;
+  visibility: IdeaVisibility;
   status: 'raw' | 'analyzed' | 'projected';
   tags: string[];
   clarified: string | null;
@@ -161,6 +169,27 @@ export const TIME_STATUS_COLOR: Record<TimeStatus, string> = {
 };
 
 export const TASK_TYPE_OPTIONS: TaskType[] = ['剪辑', '配音', '脚本', '审核', '其他'];
+
+export const IDEA_CATEGORY_OPTIONS: IdeaCategory[] = [
+  '内容创意',
+  '活动策划',
+  '流程改进',
+  '资源需求',
+  '其他',
+];
+
+export const IDEA_CATEGORY_TONE: Record<IdeaCategory, string> = {
+  内容创意: 'bg-violet-500/[0.09] text-violet-700 dark:text-violet-300',
+  活动策划: 'bg-amber-500/[0.09] text-amber-700 dark:text-amber-300',
+  流程改进: 'bg-teal-500/[0.09] text-teal-700 dark:text-teal-300',
+  资源需求: 'bg-sky-500/[0.09] text-sky-700 dark:text-sky-300',
+  其他: 'bg-black/[0.05] text-gray-600 dark:text-gray-300',
+};
+
+export const IDEA_VISIBILITY_LABEL: Record<IdeaVisibility, string> = {
+  group: '仅本组',
+  all: '全员可见',
+};
 
 export const TIME_STATUS_OPTIONS: TimeStatus[] = ['特别忙', '比较忙', '有时间', '空闲'];
 

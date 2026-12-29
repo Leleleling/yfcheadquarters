@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutGrid, CalendarDays, MessagesSquare, Bell, Shield, Settings, Users } from 'lucide-react';
+import { LayoutGrid, CalendarDays, Lightbulb, MessagesSquare, Bell, Shield, Settings, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useUnreadNotificationCount } from '../../hooks/queries/useNotifications';
 import { Logo } from '../common/Logo';
@@ -9,6 +9,7 @@ import { cn } from '../ui/cn';
 const NAV_ITEMS = [
   { to: '/', label: '任务墙', icon: LayoutGrid, end: true },
   { to: '/calendar', label: '日历', icon: CalendarDays },
+  { to: '/ideas', label: '想法箱', icon: Lightbulb },
   { to: '/chat', label: '聊天', icon: MessagesSquare },
   { to: '/notifications', label: '通知', icon: Bell },
   { to: '/people', label: '成员', icon: Users },
@@ -21,7 +22,7 @@ export function Sidebar() {
   const unreadCount = useUnreadNotificationCount();
 
   const items = showAdminLink
-    ? [...NAV_ITEMS.slice(0, 4), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(4)]
+    ? [...NAV_ITEMS.slice(0, 5), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(5)]
     : NAV_ITEMS;
 
   return (

@@ -1,75 +1,333 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Lightbulb, Sparkles, Trash2, Loader2, CornerDownRight } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Globe2,
+  Lightbulb,
+  Loader2,
+  Lock,
+  Pencil,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import { useAuth } from '../context/AuthContext';
 import {
-  useAnalyzeIdea,
   useDeleteIdea,
   useIdeas,
-  useMarkIdeaProjected,
   useSubmitIdea,
   useToggleIdeaReaction,
+  useUpdateIdea,
+  type IdeaDraft,
 } from '../hooks/queries/useIdeas';
-import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Modal } from '../components/ui/Modal';
+import { formatDateTime } from '../lib/format';
 import { isAdmin } from '../lib/rbac';
 import { cn } from '../components/ui/cn';
-import { formatDistanceToNow } from 'date-fns';
-import type { IdeaWithRelations } from '../types/database';
-
-const SUGGESTION_META: Record<
-  NonNullable<IdeaWithRelations['suggestion']>,
-  { label: string; cls: string }
-> = {
-  to_task: { label: '建议立项', cls: 'bg-emerald-100 text-emerald-700' },
-  discuss: { label: '值得讨论', cls: 'bg-blue-100 text-blue-700' },
-  park: { label: '先放着', cls: 'bg-gray-100 text-gray-500' },
-};
-
-const STATUS_META: Record<IdeaWithRelations['status'], { label: string; cls: string }> = {
-  raw: { label: '待整理', cls: 'bg-gray-100 text-gray-500' },
-  analyzed: { label: '已整理', cls: 'bg-amber-100 text-amber-700' },
-  projected: { label: '已立项', cls: 'bg-violet-100 text-violet-700' },
-};
+import {
+  IDEA_CATEGORY_OPTIONS,
+  IDEA_CATEGORY_TONE,
+  IDEA_VISIBILITY_LABEL,
+  type IdeaCategory,
+  type IdeaVisibility,
+  type IdeaWithRelations,
+  type Profile,
+} from '../types/database';
 
 const REACTION_OPTIONS = ['💡', '👍', '🔥', '❤️'];
 
-function IdeaCard({
+const STATUS_META: Record<IdeaWithRelations['status'], { label: string; cls: string }> = {
+  raw: { label: '待整理', cls: 'bg-black/[0.05] text-gray-500' },
+  analyzed: { label: '已整理', cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+  projected: { label: '已立项', cls: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
+};
+
+const SUGGESTION_LABEL: Record<NonNullable<IdeaWithRelations['suggestion']>, string> = {
+  to_task: '建议立项',
+  discuss: '值得讨论',
+  park: '先放着',
+};
+
+function canManageIdea(idea: IdeaWithRelations, me: Profile): boolean {
+  return (
+    (idea.author_id === me.id && idea.status !== 'projected') ||
+    isAdmin(me) ||
+    me.role === 'L2_leader'
+  );
+}
+
+function IdeaForm({
+  initial,
+  idPrefix,
+  submitting,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: IdeaWithRelations;
+  idPrefix: string;
+  submitting: boolean;
+  onSubmit: (draft: IdeaDraft) => void;
+  onCancel: () => void;
+}) {
+  const { profile } = useAuth();
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [content, setContent] = useState(initial?.content ?? '');
+  const [category, setCategory] = useState<IdeaCategory>(initial?.category ?? '内容创意');
+  const [visibility, setVisibility] = useState<IdeaVisibility>(initial?.visibility ?? 'group');
+  const valid = title.trim().length >= 2 && content.trim().length >= 2;
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className="mb-1 block text-xs font-medium text-gray-500" htmlFor={`${idPrefix}-title`}>
+          标题
+        </label>
+        <Input
+          id={`${idPrefix}-title`}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={80}
+          placeholder="一句话说清这个想法（2~80字）"
+        />
+      </div>
+
+      <div>
+        <span className="mb-1.5 block text-xs font-medium text-gray-500">分类</span>
+        <div className="flex flex-wrap gap-1.5">
+          {IDEA_CATEGORY_OPTIONS.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => setCategory(opt)}
+              aria-pressed={category === opt}
+              className={cn(
+                'rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                category === opt
+                  ? cn(IDEA_CATEGORY_TONE[opt], 'ring-1 ring-inset ring-current/30')
+                  : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+              )}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <span className="mb-1.5 block text-xs font-medium text-gray-500">可见范围</span>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setVisibility('group')}
+            disabled={!profile?.group_id}
+            aria-pressed={visibility === 'group'}
+            title={profile?.group_id ? '只有本组成员能看到' : '你尚未分配组别'}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40',
+              visibility === 'group'
+                ? 'bg-brand-soft text-brand-deep ring-1 ring-inset ring-brand/25'
+                : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+            )}
+          >
+            <Lock className="h-3 w-3" />
+            仅本组
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibility('all')}
+            aria-pressed={visibility === 'all'}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+              visibility === 'all'
+                ? 'bg-brand-soft text-brand-deep ring-1 ring-inset ring-brand/25'
+                : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+            )}
+          >
+            <Globe2 className="h-3 w-3" />
+            全员可见
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label className="mb-1 block text-xs font-medium text-gray-500" htmlFor={`${idPrefix}-content`}>
+          正文
+        </label>
+        <textarea
+          id={`${idPrefix}-content`}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          rows={5}
+          maxLength={2000}
+          placeholder="写下背景、想解决的问题或具体点子…（2~2000字）"
+          className="tp-surface tp-border w-full resize-y rounded-lg p-3 text-sm outline-none focus:border-brand"
+        />
+        <div className="mt-1 text-right text-[11px] text-gray-400">{content.length} / 2000</div>
+      </div>
+
+      <div className="flex justify-end gap-2 pt-1">
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          取消
+        </Button>
+        <Button
+          size="sm"
+          disabled={!valid || submitting}
+          onClick={() => onSubmit({ title, content, category, visibility })}
+        >
+          {submitting ? '保存中…' : initial ? '保存修改' : '发布想法'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ReactionRow({
   idea,
   meId,
-  canProject,
-  onProject,
 }: {
   idea: IdeaWithRelations;
   meId: string;
-  canProject: boolean;
-  onProject: (idea: IdeaWithRelations) => void;
 }) {
-  const analyze = useAnalyzeIdea();
-  const toggleReaction = useToggleIdeaReaction(meId);
-  const del = useDeleteIdea();
-  const analyzing = analyze.isPending || idea.analyzing;
-  const mine = idea.author_id === meId;
-
+  const toggle = useToggleIdeaReaction(meId);
   return (
-    <div className="rounded-2xl border border-black/5 bg-[var(--tp-surface)] p-4 shadow-sm">
-      <div className="mb-2 flex items-center gap-2">
-        <UserAvatar
-          user={
-            idea.author ?? { display_name: '?', time_status: null }
-          }
-          size={26}
-        />
-        <span className="text-sm font-medium text-gray-700">
-          {idea.author?.display_name ?? '未知'}
+    <div className="flex flex-wrap items-center gap-1">
+      {REACTION_OPTIONS.map((emoji) => {
+        const r = idea.reactionList.find((x) => x.emoji === emoji);
+        return (
+          <button
+            key={emoji}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle.mutate({ ideaId: idea.id, emoji });
+            }}
+            className={cn(
+              'inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-xs transition-colors',
+              r?.mine
+                ? 'bg-brand-soft text-brand-deep ring-1 ring-inset ring-brand/25'
+                : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+            )}
+            title="回应这个想法"
+          >
+            <span>{emoji}</span>
+            {r ? <span className="font-semibold">{r.count}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function IdeaListItem({
+  idea,
+  meId,
+  onOpen,
+}: {
+  idea: IdeaWithRelations;
+  meId: string;
+  onOpen: () => void;
+}) {
+  return (
+    <article
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') onOpen();
+      }}
+      className="tp-surface tp-border cursor-pointer rounded-xl p-3.5 shadow-sm transition-colors hover:border-brand/30"
+    >
+      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span
+          className={cn(
+            'rounded-full px-2 py-0.5 font-medium leading-none',
+            IDEA_CATEGORY_TONE[idea.category],
+          )}
+        >
+          {idea.category}
         </span>
-        <span className="text-xs text-gray-400">
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-black/[0.04] px-2 py-0.5 text-gray-500">
+          {idea.visibility === 'all' ? (
+            <Globe2 className="h-2.5 w-2.5" />
+          ) : (
+            <Lock className="h-2.5 w-2.5" />
+          )}
+          {IDEA_VISIBILITY_LABEL[idea.visibility]}
+        </span>
+        {idea.status !== 'raw' && (
+          <span
+            className={cn(
+              'rounded-full px-2 py-0.5 font-medium leading-none',
+              STATUS_META[idea.status].cls,
+            )}
+          >
+            {STATUS_META[idea.status].label}
+          </span>
+        )}
+        <span className="ml-auto text-gray-400">
           {formatDistanceToNow(new Date(idea.created_at), { addSuffix: true })}
+        </span>
+      </div>
+
+      <h3 className="mb-1 break-words text-sm font-semibold leading-5 text-gray-900 dark:text-gray-100">
+        {idea.title}
+      </h3>
+      <p className="mb-2.5 line-clamp-2 whitespace-pre-wrap break-words text-xs leading-5 text-gray-500">
+        {idea.content}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <UserAvatar user={idea.author ?? { display_name: '?', time_status: null }} size={20} />
+          <span className="text-[11px] text-gray-500">
+            {idea.author?.display_name ?? '未知'}
+          </span>
+        </div>
+        <div className="ml-auto">
+          <ReactionRow idea={idea} meId={meId} />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function IdeaDetail({
+  idea,
+  me,
+  canManage,
+  onEdit,
+  onDelete,
+}: {
+  idea: IdeaWithRelations;
+  me: Profile;
+  canManage: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span
+          className={cn(
+            'rounded-full px-2 py-0.5 font-medium leading-none',
+            IDEA_CATEGORY_TONE[idea.category],
+          )}
+        >
+          {idea.category}
+        </span>
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-black/[0.04] px-2 py-0.5 text-gray-500">
+          {idea.visibility === 'all' ? (
+            <Globe2 className="h-2.5 w-2.5" />
+          ) : (
+            <Lock className="h-2.5 w-2.5" />
+          )}
+          {IDEA_VISIBILITY_LABEL[idea.visibility]}
         </span>
         <span
           className={cn(
-            'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
+            'rounded-full px-2 py-0.5 font-medium leading-none',
             STATUS_META[idea.status].cls,
           )}
         >
@@ -77,118 +335,72 @@ function IdeaCard({
         </span>
       </div>
 
-      {/* 原始想法 */}
-      <p className="whitespace-pre-wrap text-sm text-gray-700">{idea.content}</p>
+      <div className="flex items-center gap-2 text-xs text-gray-500">
+        <UserAvatar user={idea.author ?? { display_name: '?', time_status: null }} size={24} />
+        <span className="font-medium text-gray-700">
+          {idea.author?.display_name ?? '未知'}
+        </span>
+        <span className="text-gray-400" title={formatDateTime(idea.created_at)}>
+          发布于 {formatDateTime(idea.created_at)}
+        </span>
+      </div>
 
-      {/* AI 整理结果 */}
+      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800 dark:text-gray-100">
+        {idea.content}
+      </p>
+
       {idea.status !== 'raw' && idea.clarified && (
-        <div className="mt-3 rounded-xl bg-brand-soft/60 p-3">
+        <div className="rounded-xl bg-brand-soft/50 p-3">
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
             {(idea.tags ?? []).map((t) => (
               <span
                 key={t}
-                className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-brand-deep"
+                className="rounded-full bg-[var(--tp-surface)] px-2 py-0.5 text-[11px] font-medium text-brand-deep"
               >
                 #{t}
               </span>
             ))}
             {idea.suggestion && (
-              <span
-                className={cn(
-                  'rounded-full px-2 py-0.5 text-[11px] font-medium',
-                  SUGGESTION_META[idea.suggestion].cls,
-                )}
-              >
-                {SUGGESTION_META[idea.suggestion].label}
+              <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                {SUGGESTION_LABEL[idea.suggestion]}
               </span>
             )}
           </div>
-          <p className="text-sm text-gray-700">{idea.clarified}</p>
+          <p className="text-sm text-gray-700 dark:text-gray-200">{idea.clarified}</p>
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {idea.status === 'raw' && (
-          <button
-            onClick={() => analyze.mutate(idea.id)}
-            disabled={analyzing}
-            className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
-          >
-            {analyzing ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> 清晰化中…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3.5 w-3.5" /> 清晰化
-              </>
-            )}
-          </button>
-        )}
-        {idea.status === 'analyzed' && (
-          <button
-            onClick={() => analyze.mutate(idea.id)}
-            disabled={analyzing}
-            className="inline-flex items-center gap-1 rounded-lg border border-black/10 px-3 py-1.5 text-xs text-gray-500 hover:bg-black/5 disabled:opacity-60"
-          >
-            {analyzing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            重新分析
-          </button>
-        )}
-        {(idea.status === 'analyzed' || idea.status === 'raw') && canProject && (
-          <button
-            onClick={() => onProject(idea)}
-            className="inline-flex items-center gap-1 rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-          >
-            <CornerDownRight className="h-3.5 w-3.5" /> 转为任务
-          </button>
-        )}
-        {idea.status === 'projected' && idea.task_id && (
-          <Link
-            to={`/?focus=${idea.task_id}`}
-            className="text-xs font-medium text-violet-600 hover:underline"
-          >
-            查看关联任务 →
-          </Link>
-        )}
-
-        <span className="mx-1 text-gray-200">|</span>
-        {REACTION_OPTIONS.map((emoji) => {
-          const r = idea.reactionList.find((x) => x.emoji === emoji);
-          if (!r && idea.reactionList.length > 0 && !REACTION_OPTIONS.includes(emoji)) return null;
-          return (
-            <button
-              key={emoji}
-              onClick={() => toggleReaction.mutate({ ideaId: idea.id, emoji })}
-              className={cn(
-                'rounded-full border px-2 py-0.5 text-xs transition-colors',
-                r?.mine
-                  ? 'border-brand bg-brand-soft text-brand-deep'
-                  : 'border-black/10 text-gray-500 hover:bg-black/5',
-              )}
-            >
-              {emoji}
-              {r ? ` ${r.count}` : ''}
-            </button>
-          );
-        })}
-
-        {(mine || canProject) && idea.status !== 'projected' && (
-          <button
-            onClick={() => {
-              if (window.confirm('删除这条想法？此操作不可撤销。')) del.mutate(idea.id);
-            }}
-            className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-gray-300 hover:bg-red-50 hover:text-red-500"
-            aria-label="删除想法"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        )}
+      <div className="tp-border border-t pt-3">
+        <ReactionRow idea={idea} meId={me.id} />
       </div>
+
+      <div className="space-y-1.5 text-[11px] text-gray-400">
+        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-black/10 px-3 py-2 dark:border-white/10">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          AI 整理 / 分类建议 / 脑暴 · 后续阶段开放
+        </div>
+        <div className="rounded-lg border border-dashed border-black/10 px-3 py-2 dark:border-white/10">
+          关联任务与聊天讨论 · 下一阶段开放
+        </div>
+      </div>
+
+      {canManage && (
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            <Pencil className="h-3.5 w-3.5" />
+            编辑
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDelete}
+            className="text-gray-500 hover:bg-red-50 hover:text-red-600"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            删除
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -197,86 +409,236 @@ export default function Ideas() {
   const { profile } = useAuth();
   const { data: ideas = [], isLoading, isError } = useIdeas();
   const submit = useSubmitIdea();
-  const projected = useMarkIdeaProjected();
-  const [draft, setDraft] = useState('');
-  const [convertTarget, setConvertTarget] = useState<IdeaWithRelations | null>(null);
+  const update = useUpdateIdea();
+  const del = useDeleteIdea();
+
+  const [catFilter, setCatFilter] = useState<IdeaCategory | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | IdeaWithRelations['status']>('all');
+  const [mineOnly, setMineOnly] = useState(false);
+  const [query, setQuery] = useState('');
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
+
+  const stats = useMemo(() => {
+    const byCat = new Map<IdeaCategory, number>();
+    for (const i of ideas) byCat.set(i.category, (byCat.get(i.category) ?? 0) + 1);
+    return byCat;
+  }, [ideas]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return ideas.filter((i) => {
+      if (catFilter !== 'all' && i.category !== catFilter) return false;
+      if (statusFilter !== 'all' && i.status !== statusFilter) return false;
+      if (mineOnly && i.author_id !== profile?.id) return false;
+      if (q && !i.title.toLowerCase().includes(q) && !i.content.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [ideas, catFilter, statusFilter, mineOnly, query, profile?.id]);
+
+  const detail = ideas.find((i) => i.id === detailId) ?? null;
+  const editing = ideas.find((i) => i.id === editingId) ?? null;
 
   if (!profile) return null;
-  const canProject = isAdmin(profile) || profile.role === 'L2_leader';
 
-  const submitIdea = () => {
-    if (draft.trim().length < 2) return;
-    submit.mutate({ content: draft }, { onSuccess: () => setDraft('') });
+  const submitNew = (newDraft: IdeaDraft) => {
+    submit.mutate(newDraft, {
+      onSuccess: () => setFormKey((k) => k + 1),
+    });
+  };
+
+  const deleteIdea = (id: string) => {
+    if (!window.confirm('删除这条想法？此操作不可撤销。')) return;
+    del.mutate(id, {
+      onSuccess: () => {
+        setDetailId(null);
+        setEditingId(null);
+      },
+    });
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
+    <div className="mx-auto max-w-4xl px-4 py-5">
       <div className="mb-4 flex items-center gap-2">
         <Lightbulb className="h-6 w-6 text-amber-500" />
         <div>
-          <h2 className="text-xl font-bold text-gray-900">启发箱</h2>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">想法箱</h2>
           <p className="text-sm text-gray-500">
-            随手写下想法，AI 帮你分类和清晰化；好想法由管理员转为正式任务
+            把点子写下来、分类沉淀，好想法再进入任务和聊天讨论
           </p>
         </div>
       </div>
 
-      {/* 提交框 */}
-      <div className="tp-surface mb-5 rounded-2xl border p-4">
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          rows={3}
-          maxLength={2000}
-          placeholder="有什么点子、需求或改进想法？写下来投进箱子…（2~2000字）"
-          className="w-full resize-none rounded-lg border border-black/10 bg-[var(--tp-surface)] p-3 text-sm outline-none focus:border-brand"
+      {/* 发布框 */}
+      <section className="tp-surface tp-border mb-5 rounded-xl p-4 shadow-sm" aria-label="发布想法">
+        <IdeaForm
+          key={formKey}
+          idPrefix="idea-new"
+          submitting={submit.isPending}
+          onSubmit={submitNew}
+          onCancel={() => setFormKey((k) => k + 1)}
         />
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-xs text-gray-400">{draft.length} / 2000</span>
-          <Button onClick={submitIdea} disabled={draft.trim().length < 2 || submit.isPending}>
-            {submit.isPending ? '提交中…' : '投入启发箱'}
-          </Button>
+      </section>
+
+      {/* 筛选条 */}
+      <div className="mb-3 space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCatFilter('all')}
+            aria-pressed={catFilter === 'all'}
+            className={cn(
+              'rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+              catFilter === 'all'
+                ? 'bg-brand-soft text-brand-deep ring-1 ring-inset ring-brand/25'
+                : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+            )}
+          >
+            全部 {ideas.length}
+          </button>
+          {IDEA_CATEGORY_OPTIONS.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => setCatFilter(opt)}
+              aria-pressed={catFilter === opt}
+              className={cn(
+                'rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                catFilter === opt
+                  ? cn(IDEA_CATEGORY_TONE[opt], 'ring-1 ring-inset ring-current/30')
+                  : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+              )}
+            >
+              {opt} {stats.get(opt) ?? 0}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg bg-black/[0.03] p-0.5 text-xs dark:bg-white/[0.05]">
+            {(
+              [
+                ['all', '全部状态'],
+                ['raw', '待整理'],
+                ['analyzed', '已整理'],
+                ['projected', '已立项'],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setStatusFilter(v)}
+                aria-pressed={statusFilter === v}
+                className={cn(
+                  'rounded-md px-2 py-1 font-medium transition-colors',
+                  statusFilter === v
+                    ? 'bg-[var(--tp-surface)] text-gray-800 shadow-sm dark:text-gray-100'
+                    : 'text-gray-500 hover:text-gray-700',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setMineOnly((v) => !v)}
+            aria-pressed={mineOnly}
+            className={cn(
+              'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+              mineOnly
+                ? 'bg-brand-soft text-brand-deep ring-1 ring-inset ring-brand/25'
+                : 'bg-black/[0.03] text-gray-500 hover:bg-black/[0.06]',
+            )}
+          >
+            我发布的
+          </button>
+          <div className="relative ml-auto">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索标题或正文"
+              aria-label="搜索想法"
+              className="tp-surface tp-border h-8 w-44 rounded-lg pl-8 pr-2 text-xs outline-none focus:border-brand"
+            />
+          </div>
         </div>
       </div>
 
+      {/* 列表 */}
       {isLoading ? (
         <p className="text-sm text-gray-400">加载中…</p>
       ) : isError ? (
-        <div className="tp-surface rounded-2xl border p-8 text-center text-sm text-gray-400">
-          加载失败——若后端尚未部署启发箱表（ideas / idea_reactions / analyze-idea 函数），
-          请先完成后端改动说明中的步骤。
+        <div className="tp-surface tp-border rounded-xl p-8 text-center text-sm text-gray-400">
+          加载失败——请确认后端已部署《后端专家任务-想法箱第一阶段.md》中的 ideas 与
+          idea_reactions 表及 RLS 策略。
         </div>
-      ) : ideas.length === 0 ? (
-        <div className="tp-surface rounded-2xl border p-10 text-center text-gray-400">
-          箱子还空着，投下第一条想法吧 ✨
+      ) : visible.length === 0 ? (
+        <div className="tp-surface tp-border rounded-xl p-10 text-center text-sm text-gray-400">
+          {ideas.length === 0 ? '还没有想法，写下第一条吧' : '没有符合筛选条件的想法'}
         </div>
       ) : (
-        <div className="space-y-3">
-          {ideas.map((idea) => (
-            <IdeaCard
+        <div className="space-y-2.5">
+          {visible.map((idea) => (
+            <IdeaListItem
               key={idea.id}
               idea={idea}
               meId={profile.id}
-              canProject={canProject}
-              onProject={setConvertTarget}
+              onOpen={() => setDetailId(idea.id)}
             />
           ))}
         </div>
       )}
 
-      {convertTarget && (
-        <TaskCreateModal
-          open
-          onClose={() => setConvertTarget(null)}
-          prefill={{
-            title: convertTarget.clarified ?? convertTarget.content.slice(0, 40),
-            notes: `来自启发箱 #${convertTarget.id.slice(0, 8)} 的原始想法：\n${convertTarget.content}`,
-          }}
-          onCreated={(taskId) =>
-            projected.mutate({ ideaId: convertTarget.id, taskId })
-          }
-        />
-      )}
+      <Modal
+        open={!!detail}
+        onClose={() => setDetailId(null)}
+        title={detail?.title ?? ''}
+        subtitle="想法详情"
+        variant="sheet"
+        className="max-w-2xl"
+      >
+        {detail && (
+          <IdeaDetail
+            idea={detail}
+            me={profile}
+            canManage={canManageIdea(detail, profile)}
+            onEdit={() => {
+              setEditingId(detail.id);
+              setDetailId(null);
+            }}
+            onDelete={() => deleteIdea(detail.id)}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={!!editing}
+        onClose={() => setEditingId(null)}
+        title="编辑想法"
+        variant="sheet"
+        className="max-w-2xl"
+      >
+        {editing && (
+          <IdeaForm
+            key={editing.id}
+            idPrefix="idea-edit"
+            initial={editing}
+            submitting={update.isPending}
+            onSubmit={(draftData) =>
+              update.mutate(
+                { ideaId: editing.id, ...draftData },
+                { onSuccess: () => setEditingId(null) },
+              )
+            }
+            onCancel={() => setEditingId(null)}
+          />
+        )}
+      </Modal>
     </div>
   );
 }

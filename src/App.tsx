@@ -4,6 +4,7 @@ import { RequireAuth, RequireAdmin } from './router/guards';
 import Login from './pages/Login';
 import TaskWall from './pages/TaskWall';
 import Calendar from './pages/Calendar';
+import Ideas from './pages/Ideas';
 import Chat from './pages/Chat';
 import Notifications from './pages/Notifications';
 import People from './pages/People';
@@ -27,6 +28,7 @@ export default function App() {
           >
             <Route path="/" element={<TaskWall />} />
             <Route path="/calendar" element={<Calendar />} />
+            <Route path="/ideas" element={<Ideas />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/people" element={<People />} />
