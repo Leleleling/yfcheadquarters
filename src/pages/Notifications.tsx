@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, Mail, MailOpen } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { formatDistanceToNow } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
+import { AtSign, ChevronDown, Mail, MailOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../lib/supabase';
+import { useUnreadMentions } from '../hooks/queries/useMentions';
+import { buildConversations } from '../lib/conversation';
+import { renderMentions } from '../components/common/MentionText';
+import type { Profile } from '../types/database';
 import {
   useNotifications,
   useMarkNotificationRead,
@@ -205,6 +213,15 @@ export default function Notifications() {
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllRead();
   const setNotificationsRead = useSetNotificationsRead();
+  const { mentions, seen, markSeen, markManySeen, markUnseen } = useUnreadMentions();
+  const { data: profiles = [] } = useQuery({
+    queryKey: ['profiles'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('profiles').select('*').order('display_name');
+      if (error) throw error;
+      return data as Profile[];
+    },
+  });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [olderOpen, setOlderOpen] = useState(false);
   // 每 30 秒推进一次，让"还剩 X / 已逾期 X"随时间变化
@@ -222,10 +239,37 @@ export default function Notifications() {
   const groups = useMemo(() => buildGroups(visible), [visible]);
   // 顶部计数按「卡片」口径：同一任务的多条动态合并成一张卡，只算 1
   const unreadCards = groups.filter((g) => g.hasUnread).length;
+  const profilesById = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  const convLabels = useMemo(() => {
+    if (!profile) return new Map<string, string>();
+    return new Map(buildConversations(profile, profiles).map((c) => [c.key, c.label]));
+  }, [profile, profiles]);
+  const mentionCards = useMemo(
+    () =>
+      mentions.map((m) => ({
+        ...m,
+        senderName: profilesById.get(m.sender_id)?.display_name ?? '有人',
+        convLabel: convLabels.get(m.conversation_key) ?? '聊天',
+        unread: !seen.has(m.id),
+      })),
+    [mentions, profilesById, convLabels, seen],
+  );
+  const unreadMentions = mentionCards.filter((m) => m.unread).length;
+  const totalUnread = unreadCards + unreadMentions;
   const cutoff = Date.now() - SEVEN_DAYS;
   const active = groups.filter((g) => g.hasUnread || g.lastTs >= cutoff);
   const older = groups.filter((g) => !g.hasUnread && g.lastTs < cutoff);
   const isLoading = notifLoading || dueLoading;
+
+  const handleMarkAll = () => {
+    if (unreadCards > 0) markAll.mutate();
+    if (mentions.length > 0) markManySeen(mentions.map((m) => m.id));
+  };
+
+  const openMention = (id: string) => {
+    markSeen(id);
+    navigate(`/chat?msg=${id}`);
+  };
 
   const toggleGroup = (g: NotifGroup) => {
     setExpanded((prev) => {
@@ -279,13 +323,13 @@ export default function Notifications() {
         <div>
           <h2 className="text-xl font-bold tp-text">通知</h2>
           <p className="text-sm tp-muted">
-            {unreadCards > 0 ? `${unreadCards} 条未读` : '没有未读通知'}
+            {totalUnread > 0 ? `${totalUnread} 条未读` : '没有未读通知'}
           </p>
         </div>
         <button
           type="button"
-          onClick={() => markAll.mutate()}
-          disabled={!unreadCards}
+          onClick={handleMarkAll}
+          disabled={totalUnread === 0}
           className="rounded-lg px-3 py-2 text-sm font-medium text-brand hover:bg-brand/5 disabled:opacity-40"
         >
           全部标为已读
@@ -294,16 +338,85 @@ export default function Notifications() {
 
       {isLoading ? (
         <p className="text-sm tp-muted">加载中…</p>
-      ) : visible.length === 0 ? (
+      ) : visible.length === 0 && mentionCards.length === 0 ? (
         <div className="tp-surface rounded-2xl border p-10 text-center tp-muted">
           暂无通知
         </div>
       ) : (
         <div className="space-y-2">
+          {mentionCards.length > 0 && (
+            <section aria-label="@ 我的消息" className="space-y-2">
+              <div className="flex items-center gap-2 pt-1">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/90 px-2 py-0.5 text-[11px] font-bold leading-none text-amber-950">
+                  <AtSign className="h-3 w-3" />
+                  @ 我的消息
+                </span>
+                <span className="text-[11px] tp-muted">
+                  {mentionCards.length} 条
+                  {unreadMentions > 0 ? ` · ${unreadMentions} 条未读` : ''}
+                </span>
+              </div>
+              {mentionCards.map((m) => (
+                <div
+                  key={m.id}
+                  data-mention-card={m.id}
+                  className={cn(
+                    'tp-surface overflow-hidden rounded-2xl border transition-colors',
+                    m.unread && 'bg-amber-50 ring-1 ring-amber-400/50 dark:bg-amber-500/10',
+                  )}
+                >
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => openMention(m.id)}
+                      className="min-w-0 flex-1 px-4 py-3 text-left"
+                      title="打开聊天并定位到这条消息"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-amber-950">
+                          <AtSign className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-semibold tp-text">
+                          {m.senderName} 在「{m.convLabel}」@ 了你
+                        </span>
+                        {m.unread && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="未读" />
+                        )}
+                        <span
+                          className="shrink-0 text-xs tp-muted"
+                          title={new Date(m.created_at).toLocaleString('zh-CN')}
+                        >
+                          {formatDistanceToNow(new Date(m.created_at), {
+                            locale: zhCN,
+                            addSuffix: true,
+                          })}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 line-clamp-2 break-words pl-8 text-sm tp-muted">
+                        {renderMentions(m.content, { meName: profile?.display_name })}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (m.unread ? markSeen(m.id) : markUnseen(m.id))}
+                      title={m.unread ? '标为已读' : '标为未读'}
+                      aria-label={m.unread ? '将 @ 提醒标为已读' : '将 @ 提醒标为未读'}
+                      className="mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg tp-muted hover:bg-black/5 hover:text-brand dark:hover:bg-white/10"
+                    >
+                      {m.unread ? <MailOpen className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
           {active.length === 0 ? (
-            <div className="tp-surface rounded-2xl border p-10 text-center tp-muted">
-              近期通知都处理完了 ✅
-            </div>
+            mentionCards.length === 0 ? (
+              <div className="tp-surface rounded-2xl border p-10 text-center tp-muted">
+                近期通知都处理完了 ✅
+              </div>
+            ) : null
           ) : (
             active.map(renderGroup)
           )}

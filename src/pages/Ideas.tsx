@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
+  AtSign,
   Globe2,
   Lightbulb,
   Loader2,
@@ -28,6 +29,8 @@ import {
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from '../components/common/UserAvatar';
+import { renderMentions } from '../components/common/MentionText';
+import { mentionsUser } from '../lib/mentions';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
@@ -172,7 +175,10 @@ function IdeaForm({
           placeholder="写下背景、想解决的问题或具体点子…（2~2000字）"
           className="tp-surface tp-border w-full resize-y rounded-lg p-3 text-sm outline-none focus:border-brand"
         />
-        <div className="mt-1 text-right text-[11px] text-gray-400">{content.length} / 2000</div>
+        <div className="mt-1 flex items-center justify-between text-[11px] text-gray-400">
+          <span>输入 @ 可提及成员，被提及的人会在想法卡片上看到「提到了你」</span>
+          <span className="shrink-0">{content.length} / 2000</span>
+        </div>
       </div>
 
       <div className="flex justify-end gap-2 pt-1">
@@ -231,21 +237,30 @@ function ReactionRow({
 function IdeaListItem({
   idea,
   meId,
+  meName,
   onOpen,
 }: {
   idea: IdeaWithRelations;
   meId: string;
+  meName?: string | null;
   onOpen: () => void;
 }) {
+  const mentionedMe =
+    !!meName &&
+    (mentionsUser(idea.title, meName) || mentionsUser(idea.content, meName));
   return (
     <article
       onClick={onOpen}
       role="button"
       tabIndex={0}
+      data-mentioned-me={mentionedMe ? 'true' : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') onOpen();
       }}
-      className="tp-surface tp-border cursor-pointer rounded-xl p-3.5 shadow-sm transition-colors hover:border-brand/30"
+      className={cn(
+        'tp-surface tp-border cursor-pointer rounded-xl p-3.5 shadow-sm transition-colors hover:border-brand/30',
+        mentionedMe && 'ring-1 ring-amber-400/70',
+      )}
     >
       <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
         <span
@@ -274,16 +289,25 @@ function IdeaListItem({
             {STATUS_META[idea.status].label}
           </span>
         )}
+        {mentionedMe && (
+          <span
+            className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/90 px-1.5 py-0.5 font-bold leading-none text-amber-950"
+            title="想法里 @ 了你"
+          >
+            <AtSign className="h-2.5 w-2.5" />
+            提到了你
+          </span>
+        )}
         <span className="ml-auto text-gray-400">
           {formatDistanceToNow(new Date(idea.created_at), { addSuffix: true })}
         </span>
       </div>
 
       <h3 className="mb-1 break-words text-sm font-semibold leading-5 text-gray-900 dark:text-gray-100">
-        {idea.title}
+        {renderMentions(idea.title, { meName })}
       </h3>
       <p className="mb-2.5 line-clamp-2 whitespace-pre-wrap break-words text-xs leading-5 text-gray-500">
-        {idea.content}
+        {renderMentions(idea.content, { meName })}
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -350,6 +374,16 @@ function IdeaDetail({
         >
           {STATUS_META[idea.status].label}
         </span>
+        {(mentionsUser(idea.title, me.display_name) ||
+          mentionsUser(idea.content, me.display_name)) && (
+          <span
+            className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/90 px-2 py-0.5 font-bold leading-none text-amber-950"
+            title="想法里 @ 了你"
+          >
+            <AtSign className="h-2.5 w-2.5" />
+            提到了你
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2 text-xs text-gray-500">
@@ -363,7 +397,7 @@ function IdeaDetail({
       </div>
 
       <p className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800 dark:text-gray-100">
-        {idea.content}
+        {renderMentions(idea.content, { meName: me.display_name })}
       </p>
 
       {idea.status !== 'raw' && idea.clarified && (
@@ -670,6 +704,7 @@ export default function Ideas() {
               key={idea.id}
               idea={idea}
               meId={profile.id}
+              meName={profile.display_name}
               onOpen={() => setDetailId(idea.id)}
             />
           ))}

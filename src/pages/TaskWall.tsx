@@ -452,7 +452,7 @@ export default function TaskWall() {
             >
               {ideas.length > 0 ? (
                 ideas.slice(0, 12).map((idea) => (
-                  <IdeaStripCard key={idea.id} idea={idea} />
+                  <IdeaStripCard key={idea.id} idea={idea} me={profile} />
                 ))
               ) : (
                 <button

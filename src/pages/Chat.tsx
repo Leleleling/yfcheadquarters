@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { buildConversations, groupKey, TOTAL_GROUP, type Conversation } from '../lib/conversation';
 import { sendMessage } from '../hooks/queries/useChat';
+import { useUnreadMentions } from '../hooks/queries/useMentions';
 import { useToast } from '../components/ui/Toast';
 import { ConversationList } from '../components/chat/ConversationList';
 import { ChatWindow } from '../components/chat/ChatWindow';
@@ -48,8 +49,12 @@ export default function Chat() {
   const refType = refParam?.startsWith('task:') ? 'task' : refParam?.startsWith('idea:') ? 'idea' : null;
   const refId = refParam ? refParam.slice(refParam.indexOf(':') + 1) : null;
   const topicParam = searchParams.get('topic');
+  // 通知/提醒点击「有人 @ 了你」带入：?msg=<messageId> 定位并高亮该消息
+  const msgParam = searchParams.get('msg');
   const [topicConvKey, setTopicConvKey] = useState<string | null>(null);
+  const [msgConvKey, setMsgConvKey] = useState<string | null>(null);
   const [sendingRef, setSendingRef] = useState(false);
+  const { unreadByConversation: mentionCounts } = useUnreadMentions();
 
   const { data: profiles = [] } = useQuery({
     queryKey: ['profiles'],
@@ -106,6 +111,41 @@ export default function Chat() {
         if (ck) setSelected(ck);
       });
   }, [topicParam]);
+
+  // ?msg=：先查出消息所在会话并切过去，再交给 ChatWindow 定位高亮
+  useEffect(() => {
+    if (!msgParam) {
+      setMsgConvKey(null);
+      return;
+    }
+    let cancelled = false;
+    void supabase
+      .from('messages')
+      .select('conversation_key')
+      .eq('id', msgParam)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled) return;
+        const ck = (data?.conversation_key as string | undefined) ?? null;
+        setMsgConvKey(ck);
+        if (ck) setSelected(ck);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [msgParam]);
+
+  const handleFocusHandled = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        if (!prev.has('msg')) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete('msg');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   if (!profile) return null;
 
@@ -176,7 +216,12 @@ export default function Chat() {
 
   return (
     <div className="flex h-full overflow-hidden rounded-2xl border border-black/5 bg-[var(--tp-surface)]">
-      <ConversationList conversations={conversations} selectedKey={activeKey} onSelect={setSelected} />
+      <ConversationList
+        conversations={conversations}
+        selectedKey={activeKey}
+        onSelect={setSelected}
+        mentionCounts={mentionCounts}
+      />
       {activeKey ? (
         <ChatWindow
           conversationKey={activeKey}
@@ -195,6 +240,8 @@ export default function Chat() {
           initialTopicId={
             topicParam && topicConvKey && selected === topicConvKey ? topicParam : null
           }
+          focusMessageId={msgParam && msgConvKey && selected === msgConvKey ? msgParam : null}
+          onFocusHandled={handleFocusHandled}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center text-gray-400">

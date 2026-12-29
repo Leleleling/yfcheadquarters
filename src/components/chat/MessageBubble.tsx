@@ -1,9 +1,11 @@
 import { useNavigate } from 'react-router-dom';
-import { MessagesSquare } from 'lucide-react';
+import { AtSign, MessagesSquare } from 'lucide-react';
 import type { Message, Profile } from '../../types/database';
 import { UserAvatar } from '../common/UserAvatar';
+import { renderMentions } from '../common/MentionText';
 import { getSignedUrl } from '../../lib/storage';
 import { formatTime } from '../../lib/format';
+import { mentionsUser } from '../../lib/mentions';
 import { cn } from '../ui/cn';
 
 interface MessageBubbleProps {
@@ -15,6 +17,11 @@ interface MessageBubbleProps {
   /** 话题回复数；有值或本身带引用卡片时显示「N 条回复 / 回复话题」入口。 */
   replyCount?: number;
   onOpenTopic?: (rootId: string) => void;
+  /** 全部成员显示名（识别 @别人），meName 用于高亮 @自己。 */
+  mentionNames?: string[];
+  meName?: string | null;
+  /** 通知/定位跳转：闪烁高亮这条消息。 */
+  highlight?: boolean;
 }
 
 export function MessageBubble({
@@ -24,6 +31,9 @@ export function MessageBubble({
   refTitles,
   replyCount = 0,
   onOpenTopic,
+  mentionNames,
+  meName,
+  highlight,
 }: MessageBubbleProps) {
   const navigate = useNavigate();
   const mine = message.sender_id === meId;
@@ -36,6 +46,7 @@ export function MessageBubble({
   const autoText =
     message.content === `${autoPrefix}${refTitle}` ||
     message.content === `📋 转发任务：${refTitle}`;
+  const mentionedMe = !mine && mentionsUser(message.content, meName);
 
   async function handleOpenMedia() {
     if (!message.content) return;
@@ -53,14 +64,32 @@ export function MessageBubble({
   }
 
   return (
-    <div className={cn('flex items-end gap-2', mine ? 'flex-row-reverse' : 'flex-row')}>
+    <div
+      id={`msg-${message.id}`}
+      data-mentioned-me={mentionedMe ? 'true' : undefined}
+      className={cn(
+        'flex items-end gap-2 rounded-xl transition-shadow',
+        mine ? 'flex-row-reverse' : 'flex-row',
+        highlight && 'animate-pulse ring-2 ring-amber-400',
+      )}
+    >
       {sender && <UserAvatar user={sender} size={30} />}
       <div
         className={cn(
           'max-w-[72%] rounded-2xl px-3 py-2 text-sm shadow-sm',
-          mine ? 'bg-brand text-white' : 'bg-[var(--tp-surface)] text-gray-800',
+          mine
+            ? 'bg-brand text-white'
+            : mentionedMe
+              ? 'bg-amber-50 text-gray-800 ring-2 ring-amber-400/80 dark:bg-amber-500/10 dark:text-amber-50'
+              : 'bg-[var(--tp-surface)] text-gray-800',
         )}
       >
+        {mentionedMe && (
+          <div className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-950">
+            <AtSign className="h-2.5 w-2.5" />
+            提到了你
+          </div>
+        )}
         {refId && refKind && (
           <button
             type="button"
@@ -86,7 +115,13 @@ export function MessageBubble({
         )}
         {!autoText && (
           message.content_type === 'text' || message.content_type === 'emoji' ? (
-            <span className="whitespace-pre-wrap break-words">{message.content}</span>
+            <span className="whitespace-pre-wrap break-words">
+              {renderMentions(message.content, {
+                names: mentionNames,
+                meName,
+                tone: mine ? 'mine' : 'light',
+              })}
+            </span>
           ) : message.content_type === 'voice' ? (
             <button type="button" onClick={handleOpenMedia} className="underline">
               🎤 语音消息

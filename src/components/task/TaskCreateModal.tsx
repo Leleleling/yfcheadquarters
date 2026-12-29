@@ -61,7 +61,10 @@ export function TaskCreateModal({
   const editing = !!editTask;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setNotesMentionOpen(false);
+      return;
+    }
     if (editTask) {
       setTitle(editTask.title);
       setType(editTask.category);
@@ -97,7 +100,29 @@ export function TaskCreateModal({
   const [targetGroup, setTargetGroup] = useState('');
   const [targetUser, setTargetUser] = useState('');
   const [notes, setNotes] = useState('');
+  const [notesMentionOpen, setNotesMentionOpen] = useState(false);
+  const [notesMentionQuery, setNotesMentionQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // 输入框末尾正在输入的 @片段（含「请@张三」这种紧贴前文的写法）
+  const MENTION_TAIL = /@([^\s@]*)$/;
+
+  function onNotesChange(value: string) {
+    setNotes(value);
+    const m = value.match(MENTION_TAIL);
+    if (m) {
+      setNotesMentionOpen(true);
+      setNotesMentionQuery(m[1]);
+    } else {
+      setNotesMentionOpen(false);
+    }
+  }
+
+  function applyNotesMention(name: string) {
+    setNotes((t) => t.replace(MENTION_TAIL, `@${name} `));
+    setNotesMentionOpen(false);
+    setNotesMentionQuery('');
+  }
 
   const { data: groups = [] } = useQuery({
     queryKey: ['groups'],
@@ -119,6 +144,12 @@ export function TaskCreateModal({
 
   const admin = isAdmin(profile);
   const myGroupId = profile?.group_id ?? null;
+  const notesMentionMatches = notesMentionOpen
+    ? profiles
+        .filter((p) => p.id !== profile?.id)
+        .filter((p) => p.display_name.toLowerCase().includes(notesMentionQuery.toLowerCase()))
+        .slice(0, 6)
+    : [];
   // 只有管理员/组长可以把任务指派给别人或组；普通成员仅可自建
   const canAssignOthers = admin || profile?.role === 'L2_leader';
   // L2 组长仅限本组：组选项只剩本组，个人候选只剩本组成员
@@ -319,9 +350,29 @@ export function TaskCreateModal({
           )}
         </div>
 
-        <div>
+        <div className="relative">
           <label className="mb-1 block text-sm font-medium text-gray-700">详细说明（notes）</label>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
+          <Textarea value={notes} onChange={(e) => onNotesChange(e.target.value)} rows={3} />
+          {notesMentionOpen && notesMentionMatches.length > 0 && (
+            <div className="absolute bottom-full left-0 z-20 mb-1 w-56 overflow-hidden rounded-xl bg-[var(--tp-surface)] shadow-lift ring-1 ring-black/5">
+              {notesMentionMatches.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyNotesMention(p.display_name)}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs text-white">
+                    {p.display_name.slice(0, 1)}
+                  </span>
+                  {p.display_name}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mt-1 text-[11px] text-gray-400">
+            输入 @ 可提及成员；被提及的人会在任务卡片上看到「提到了你」。
+          </p>
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

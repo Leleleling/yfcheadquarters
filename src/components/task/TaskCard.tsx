@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AtSign,
   CalendarClock,
   Check,
   Clock3,
@@ -13,6 +14,7 @@ import {
 import { deriveColor, COLOR_META } from '../../lib/deriveColor';
 import { categoryTone } from '../../lib/taskStyle';
 import { canChangeDeadline, canComplete, canDelay, isAdmin } from '../../lib/rbac';
+import { mentionsUser } from '../../lib/mentions';
 import {
   useChangeDeadline,
   useCompleteTask,
@@ -103,6 +105,21 @@ export function TaskCard({
   const isOverdue = task.status !== 'done' && new Date(task.due_at).getTime() < Date.now();
   const overdueDays = daysOverdue(task.due_at);
 
+  // @提及：标题或备注里 @ 了我 → 卡片常驻「@ 了你」徽标，备注里高亮 @我
+  const mentionNames = useMemo(
+    () =>
+      profilesById
+        ? [...new Set([...profilesById.values()].map((p) => p.display_name))]
+        : [],
+    [profilesById],
+  );
+  const mentionedMe = useMemo(
+    () =>
+      mentionsUser(task.title, me.display_name) ||
+      mentionsUser(task.notes, me.display_name),
+    [task.title, task.notes, me.display_name],
+  );
+
   const complete = useCompleteTask();
   const delay = useDelayTask();
   const remove = useDeleteTask();
@@ -167,6 +184,7 @@ export function TaskCard({
   return (
     <div
       id={`task-card-${task.id}`}
+      data-mentioned-me={mentionedMe ? 'true' : undefined}
       onClick={handleCardClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -176,6 +194,7 @@ export function TaskCard({
         isDone
           ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
           : 'border-black/5 bg-[var(--tp-surface)]',
+        mentionedMe && !isDone && 'ring-1 ring-amber-400/70',
         'hover:border-brand/50 hover:shadow-md hover:shadow-brand/10',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
@@ -248,6 +267,15 @@ export function TaskCard({
           >
             {task.category}
           </span>
+          {mentionedMe && (
+            <span
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-950"
+              title="任务标题或备注里 @ 了你"
+            >
+              <AtSign className="h-2.5 w-2.5" />
+              提到了你
+            </span>
+          )}
         </div>
       </div>
 
@@ -356,10 +384,18 @@ export function TaskCard({
         </div>
       )}
 
-      {/* 备注：展开后显示，浅琥珀底色块 + 左侧强调线 */}
+      {/* 备注：展开后显示，浅琥珀底色块 + 左侧强调线；@ 提及高亮 */}
       {expanded && task.notes && (
-        <div className="mb-2 line-clamp-2 rounded border-l-2 border-amber-400/70 bg-amber-500/[0.06] px-2 py-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-          {renderSimpleMarkdown(task.notes)}
+        <div
+          className={cn(
+            'mb-2 rounded border-l-2 border-amber-400/70 bg-amber-500/[0.06] px-2 py-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300',
+            mentionedMe ? 'break-words' : 'line-clamp-2',
+          )}
+        >
+          {renderSimpleMarkdown(task.notes, {
+            names: mentionNames,
+            meName: me.display_name,
+          })}
         </div>
       )}
 

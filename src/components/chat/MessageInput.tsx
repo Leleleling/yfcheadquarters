@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send, Smile, Mic, Paperclip, Link2 } from 'lucide-react';
+import { Send, Smile, Mic, Paperclip, Link2, AtSign } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { sendMessage } from '../../hooks/queries/useChat';
 import { uploadChatMedia } from '../../lib/storage';
@@ -66,21 +66,30 @@ export function MessageInput({
     ? members.filter((m) => m.display_name.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 6)
     : [];
 
+  // 输入框末尾正在输入的 @片段（含「请@张三」这种紧贴前文的写法）
+  const MENTION_TAIL = /@([^\s@]*)$/;
+
   function applyMention(name: string) {
-    setText((t) => t.replace(/(^|\s)@[^\s@]*$/, `$1@${name} `));
+    setText((t) => t.replace(MENTION_TAIL, `@${name} `));
     setMentionOpen(false);
     setMentionQuery('');
   }
 
   function onChange(value: string) {
     setText(value);
-    const m = value.match(/(?:^|\s)@([^\s@]*)$/);
+    const m = value.match(MENTION_TAIL);
     if (m) {
       setMentionOpen(true);
       setMentionQuery(m[1]);
     } else {
       setMentionOpen(false);
     }
+  }
+
+  function startMention() {
+    setText((t) => (t && !/\s$/.test(t) ? `${t} @` : `${t}@`));
+    setMentionOpen(true);
+    setMentionQuery('');
   }
 
   async function send() {
@@ -335,6 +344,18 @@ export function MessageInput({
           <Paperclip className="h-5 w-5" />
         </button>
         <input ref={fileRef} type="file" className="hidden" onChange={onFile} />
+        <button
+          type="button"
+          onClick={startMention}
+          aria-label="@ 提及成员"
+          title="@ 提及成员（被提及的人会在聊天、任务卡片与通知里看到提示）"
+          className={cn(
+            'flex h-10 w-10 items-center justify-center rounded-lg hover:bg-black/5',
+            mentionOpen ? 'text-brand' : 'text-gray-500',
+          )}
+        >
+          <AtSign className="h-5 w-5" />
+        </button>
         <button
           type="button"
           onClick={() => setPickerOpen((s) => !s)}

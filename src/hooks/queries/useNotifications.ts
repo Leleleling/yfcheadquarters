@@ -8,6 +8,7 @@ import {
   type NotificationTaskInfo,
 } from '../../lib/notifications';
 import type { AppNotification } from '../../types/database';
+import { useUnreadMentions } from './useMentions';
 
 export function useNotifications() {
   const { profile } = useAuth();
@@ -75,16 +76,19 @@ export function useTaskDueMap() {
   });
 }
 
-/** 侧边栏角标：与我相关且仍有未读的通知卡片数（与通知页顶部计数同一口径）。 */
+/** 侧边栏角标：与我相关且仍有未读的通知卡片数 + 未读 @ 提醒（与通知页顶部计数同一口径）。 */
 export function useUnreadNotificationCount(): number {
   const { profile } = useAuth();
   const { data: list = [] } = useNotifications();
   const { data: dueMap } = useTaskDueMap();
+  const { unread: unreadMentions } = useUnreadMentions();
   return useMemo(() => {
-    if (!profile || !dueMap) return 0;
+    if (!profile) return 0;
+    const mentionCount = unreadMentions.length;
+    if (!dueMap) return mentionCount;
     const visible = filterRelevantNotifications(list, dueMap, profile);
-    return buildGroups(visible).filter((g) => g.hasUnread).length;
-  }, [list, dueMap, profile]);
+    return buildGroups(visible).filter((g) => g.hasUnread).length + mentionCount;
+  }, [list, dueMap, profile, unreadMentions]);
 }
 
 export function useMarkNotificationRead() {

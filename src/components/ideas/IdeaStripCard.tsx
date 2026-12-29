@@ -1,26 +1,31 @@
 import { useNavigate } from 'react-router-dom';
-import { Globe2, Lock } from 'lucide-react';
+import { AtSign, Globe2, Lock } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import { cn } from '../ui/cn';
+import { mentionsUser } from '../../lib/mentions';
 import {
   IDEA_CATEGORY_TONE,
   IDEA_VISIBILITY_LABEL,
   type IdeaWithRelations,
+  type Profile,
 } from '../../types/database';
 
 /** 任务墙顶部「想法箱」横向小卡片：与「最近完成」同尺寸，点击直达想法详情。 */
-export function IdeaStripCard({ idea }: { idea: IdeaWithRelations }) {
+export function IdeaStripCard({ idea, me }: { idea: IdeaWithRelations; me?: Profile | null }) {
   const navigate = useNavigate();
   const reactions = idea.reactionList.reduce((sum, r) => sum + r.count, 0);
+  const mentionedMe = !!me && (mentionsUser(idea.title, me.display_name) || mentionsUser(idea.content, me.display_name));
 
   return (
     <button
       type="button"
       id={`idea-strip-${idea.id}`}
+      data-mentioned-me={mentionedMe ? 'true' : undefined}
       onClick={() => navigate(`/ideas?idea=${idea.id}`)}
       className={cn(
         'group relative flex w-[220px] shrink-0 snap-start flex-col rounded-xl border border-violet-500/20 bg-violet-500/[0.04] p-2 text-left shadow-sm transition-all hover:border-violet-500/50 hover:shadow-md hover:shadow-violet-500/10 dark:bg-violet-500/[0.06]',
+        mentionedMe && 'ring-1 ring-amber-400/70',
       )}
       title={`打开想法：${idea.title}`}
     >
@@ -42,6 +47,15 @@ export function IdeaStripCard({ idea }: { idea: IdeaWithRelations }) {
           )}
           {IDEA_VISIBILITY_LABEL[idea.visibility]}
         </span>
+        {mentionedMe && (
+          <span
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-950"
+            title="想法里 @ 了你"
+          >
+            <AtSign className="h-2.5 w-2.5" />
+            你
+          </span>
+        )}
         <span className="ml-auto min-w-0 truncate text-[10px] text-gray-400">
           {formatDistanceToNow(new Date(idea.created_at), { addSuffix: true, locale: zhCN })}
         </span>

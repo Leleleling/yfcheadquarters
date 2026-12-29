@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { LayoutGrid, CalendarDays, Lightbulb, MessagesSquare, Bell, Shield, Settings, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useUnreadNotificationCount } from '../../hooks/queries/useNotifications';
+import { useUnreadMentions } from '../../hooks/queries/useMentions';
 import { Logo } from '../common/Logo';
 import { isAdmin } from '../../lib/rbac';
 import { cn } from '../ui/cn';
@@ -20,6 +21,8 @@ export function Sidebar() {
   const { profile } = useAuth();
   const showAdminLink = isAdmin(profile);
   const unreadCount = useUnreadNotificationCount();
+  const { unread: unreadMentions } = useUnreadMentions();
+  const mentionCount = unreadMentions.length;
 
   const items = showAdminLink
     ? [...NAV_ITEMS.slice(0, 5), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(5)]
@@ -59,6 +62,14 @@ export function Sidebar() {
                     title={`${unreadCount} 条未读通知`}
                   >
                     {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+                {item.to === '/chat' && mentionCount > 0 && (
+                  <span
+                    className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-none text-amber-950"
+                    title={`${mentionCount} 条消息 @ 了你`}
+                  >
+                    @{mentionCount > 99 ? '99+' : mentionCount}
                   </span>
                 )}
               </>

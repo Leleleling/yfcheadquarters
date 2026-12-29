@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Send, X } from 'lucide-react';
+import { AtSign, Send, X } from 'lucide-react';
 import { useChat, sendMessage } from '../../hooks/queries/useChat';
+import { useSeenMentions } from '../../hooks/queries/useMentions';
+import { mentionsUser } from '../../lib/mentions';
 import { MessageBubble } from './MessageBubble';
 import { MessageInput } from './MessageInput';
 import { Button } from '../ui/Button';
@@ -28,6 +30,9 @@ interface ChatWindowProps {
   } | null;
   /** 打开已有话题（同想法再次进入讨论时优先复用）。 */
   initialTopicId?: string | null;
+  /** 通知/提醒跳转：滚动并高亮这条消息（若为话题回复则自动打开对应话题侧栏）。 */
+  focusMessageId?: string | null;
+  onFocusHandled?: () => void;
 }
 
 export function ChatWindow({
@@ -41,23 +46,33 @@ export function ChatWindow({
   forward,
   pendingRef,
   initialTopicId = null,
+  focusMessageId = null,
+  onFocusHandled,
 }: ChatWindowProps) {
   const { messages, isLoading } = useChat(conversationKey);
+  const { markManySeen } = useSeenMentions();
   const qc = useQueryClient();
   const toast = useToast();
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const focusHandledRef = useRef<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [targetKey, setTargetKey] = useState(conversationKey);
   const [topicRootId, setTopicRootId] = useState<string | null>(initialTopicId);
   const [topicText, setTopicText] = useState('');
   const [topicSending, setTopicSending] = useState(false);
+  const [flashId, setFlashId] = useState<string | null>(null);
 
   useEffect(() => setTargetKey(conversationKey), [conversationKey, pendingRef?.title]);
   useEffect(() => {
     setTopicRootId(initialTopicId);
     setTopicText('');
   }, [initialTopicId, conversationKey]);
+
+  const mentionNames = useMemo(() => {
+    if (members.length > 0) return members.map((m) => m.display_name);
+    return [...profilesById.values()].map((p) => p.display_name);
+  }, [members, profilesById]);
 
   // 话题按 topic_root_id 分组：主聊天流只显示起点与「N 条回复」，回复收在侧栏
   const { mainMessages, repliesByRoot } = useMemo(() => {
@@ -77,10 +92,44 @@ export function ChatWindow({
   const topicRoot = topicRootId ? messages.find((m) => m.id === topicRootId) ?? null : null;
   const topicReplies = topicRootId ? repliesByRoot.get(topicRootId) ?? [] : [];
 
+  // 本会话里别人 @ 我的消息
+  const myMentions = useMemo(
+    () => messages.filter((m) => m.sender_id !== me.id && mentionsUser(m.content, me.display_name)),
+    [messages, me.id, me.display_name],
+  );
+
+  // 打开会话即视为已读这些 @ 提醒
+  useEffect(() => {
+    if (isLoading || myMentions.length === 0) return;
+    markManySeen(myMentions.map((m) => m.id));
+  }, [isLoading, myMentions, markManySeen]);
+
   useEffect(() => {
     if (isLoading || !topicRootId) return;
     if (!messages.some((m) => m.id === topicRootId)) setTopicRootId(null);
   }, [isLoading, messages, topicRootId]);
+
+  // 通知点击「有人 @ 了你」跳转：定位并高亮消息
+  useEffect(() => {
+    if (!focusMessageId) {
+      focusHandledRef.current = null;
+      return;
+    }
+    if (isLoading) return;
+    if (focusHandledRef.current === focusMessageId) return;
+    const target = messages.find((m) => m.id === focusMessageId);
+    if (!target) return;
+    focusHandledRef.current = focusMessageId;
+    if (target.topic_root_id) setTopicRootId(target.topic_root_id);
+    setFlashId(target.id);
+    window.setTimeout(() => {
+      document
+        .getElementById(`msg-${target.id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 140);
+    window.setTimeout(() => setFlashId((cur) => (cur === target.id ? null : cur)), 3000);
+    onFocusHandled?.();
+  }, [focusMessageId, isLoading, messages, onFocusHandled]);
 
   // 仅当用户停留在底部时才自动滚动；向上翻历史时不强行拽到底部
   useEffect(() => {
@@ -94,6 +143,21 @@ export function ChatWindow({
     if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     setAtBottom(nearBottom);
+  }
+
+  function flashAndScroll(id: string) {
+    setFlashId(id);
+    window.setTimeout(() => {
+      document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 140);
+    window.setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), 3000);
+  }
+
+  function jumpToLatestMention() {
+    const latest = myMentions[myMentions.length - 1];
+    if (!latest) return;
+    if (latest.topic_root_id) setTopicRootId(latest.topic_root_id);
+    flashAndScroll(latest.id);
   }
 
   async function sendTopicReply() {
@@ -121,6 +185,21 @@ export function ChatWindow({
     <div className="flex flex-1 overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex h-14 items-center border-b border-black/5 px-4 font-medium">{label}</div>
+        {myMentions.length > 0 && (
+          <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <AtSign className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
+              本会话有 {myMentions.length} 条消息 @ 了你
+            </span>
+            <button
+              type="button"
+              onClick={jumpToLatestMention}
+              className="shrink-0 rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-300"
+            >
+              定位最新
+            </button>
+          </div>
+        )}
         <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-3 overflow-y-auto p-4">
           {mainMessages.map((m) => (
             <MessageBubble
@@ -131,6 +210,9 @@ export function ChatWindow({
               refTitles={refTitles}
               replyCount={repliesByRoot.get(m.id)?.length ?? 0}
               onOpenTopic={setTopicRootId}
+              mentionNames={mentionNames}
+              meName={me.display_name}
+              highlight={flashId === m.id}
             />
           ))}
           <div ref={bottomRef} />
@@ -213,6 +295,9 @@ export function ChatWindow({
                 sender={profilesById.get(topicRoot.sender_id) ?? null}
                 meId={me.id}
                 refTitles={refTitles}
+                mentionNames={mentionNames}
+                meName={me.display_name}
+                highlight={flashId === topicRoot.id}
               />
             </div>
             {topicReplies.length > 0 && (
@@ -224,6 +309,9 @@ export function ChatWindow({
                     sender={profilesById.get(m.sender_id) ?? null}
                     meId={me.id}
                     refTitles={refTitles}
+                    mentionNames={mentionNames}
+                    meName={me.display_name}
+                    highlight={flashId === m.id}
                   />
                 ))}
               </div>
@@ -240,7 +328,7 @@ export function ChatWindow({
                 }
               }}
               rows={2}
-              placeholder="回复这个话题，回车发送…"
+              placeholder="回复这个话题，回车发送，@ 可提及成员…"
               aria-label="话题回复内容"
               className="tp-surface tp-border min-h-[2.5rem] flex-1 resize-none rounded-lg p-2 text-xs outline-none focus:border-brand"
             />
