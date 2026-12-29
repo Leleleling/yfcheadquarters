@@ -9,6 +9,7 @@ import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 import { Button } from '../ui/Button';
+import { DeadlinePicker, defaultDeadlineLocal } from './DeadlinePicker';
 import { TASK_TYPE_OPTIONS, type Group, type Profile, type TaskType, type TaskWithRelations } from '../../types/database';
 
 export interface IdeaTaskDraftInput {
@@ -77,7 +78,7 @@ export function TaskCreateModal({
       // 从人员页面「分配任务」进入：预选该成员为负责人
       setTitle(prefill?.title ?? '');
       setType('剪辑');
-      setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : '');
+      setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : defaultDeadlineLocal());
       setNotes(prefill?.notes ?? '');
       setAssignMode('user');
       setTargetGroup('');
@@ -85,7 +86,7 @@ export function TaskCreateModal({
     } else {
       setTitle(prefill?.title ?? '');
       setType('剪辑');
-      setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : '');
+      setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : defaultDeadlineLocal());
       setNotes(prefill?.notes ?? '');
       // 普通组员默认给自己建单；管理员/组长默认建组任务
       setAssignMode(isAdmin(profile) ? 'group' : 'self');
@@ -243,25 +244,24 @@ export function TaskCreateModal({
           <label className="mb-1 block text-sm font-medium text-gray-700">任务标题</label>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="项目 / 视频名称" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">种类</label>
-            <select
-              className={selectClass}
-              value={type}
-              onChange={(e) => setType(e.target.value as TaskType)}
-            >
-              {TASK_TYPE_OPTIONS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">截止日期</label>
-            <Input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-          </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium text-gray-700">种类</label>
+          <select
+            className={selectClass}
+            value={type}
+            onChange={(e) => setType(e.target.value as TaskType)}
+          >
+            {TASK_TYPE_OPTIONS.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-gray-700">截止时间</label>
+          <DeadlinePicker value={deadline} onChange={setDeadline} />
         </div>
 
         <div>

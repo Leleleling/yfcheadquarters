@@ -22,6 +22,7 @@ import {
   useDeleteTask,
 } from '../../hooks/queries/useTaskActions';
 import { TaskCreateModal } from './TaskCreateModal';
+import { DeadlinePicker } from './DeadlinePicker';
 import { ReactionBar } from './ReactionBar';
 import { renderSimpleMarkdown } from '../../lib/markdown';
 import { useLockedTasks } from '../../lib/lockedTasks';
@@ -505,15 +506,10 @@ export function TaskCard({
           </>
         }
       >
-        <label className="block text-sm font-medium text-gray-700">
-          新截止日期
-          <input
-            type="datetime-local"
-            value={newDue}
-            onChange={(e) => setNewDue(e.target.value)}
-            className="tp-surface tp-border mt-1.5 h-11 w-full rounded-lg border px-3 text-sm"
-          />
-        </label>
+        <div>
+          <div className="mb-1.5 text-sm font-medium text-gray-700">新截止日期</div>
+          <DeadlinePicker value={newDue} onChange={setNewDue} />
+        </div>
         <p className="mt-2 text-xs text-gray-400">
           调整后任务负责人将收到含新旧日期对比的通知。
         </p>
