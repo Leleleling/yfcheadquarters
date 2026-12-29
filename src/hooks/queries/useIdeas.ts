@@ -41,7 +41,7 @@ export function useIdeas() {
         supabase.from('profiles').select('*'),
         supabase.from('idea_reactions').select('*'),
       ]);
-      const firstErr = ideasRes.error ?? profilesRes.error;
+      const firstErr = ideasRes.error ?? profilesRes.error ?? reactionsRes.error;
       if (firstErr) throw firstErr;
       const profileMap = new Map<string, Profile>(
         (profilesRes.data ?? []).map((p) => [p.id, p as Profile]),

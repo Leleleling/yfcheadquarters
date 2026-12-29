@@ -407,7 +407,7 @@ function IdeaDetail({
 
 export default function Ideas() {
   const { profile } = useAuth();
-  const { data: ideas = [], isLoading, isError } = useIdeas();
+  const { data: ideas = [], isLoading, isError, error } = useIdeas();
   const submit = useSubmitIdea();
   const update = useUpdateIdea();
   const del = useDeleteIdea();
@@ -574,8 +574,10 @@ export default function Ideas() {
         <p className="text-sm text-gray-400">加载中…</p>
       ) : isError ? (
         <div className="tp-surface tp-border rounded-xl p-8 text-center text-sm text-gray-400">
-          加载失败——请确认后端已部署《后端专家任务-想法箱第一阶段.md》中的 ideas 与
-          idea_reactions 表及 RLS 策略。
+          <p>想法加载失败，请稍后重试。</p>
+          {error instanceof Error && (
+            <p className="mt-1 break-words text-xs text-gray-400">{error.message}</p>
+          )}
         </div>
       ) : visible.length === 0 ? (
         <div className="tp-surface tp-border rounded-xl p-10 text-center text-sm text-gray-400">
