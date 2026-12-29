@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { MessagesSquare } from 'lucide-react';
 import type { Message, Profile } from '../../types/database';
 import { UserAvatar } from '../common/UserAvatar';
 import { getSignedUrl } from '../../lib/storage';
@@ -11,9 +12,19 @@ interface MessageBubbleProps {
   meId: string;
   /** 引用卡片 id→标题；查不到（如无权查看该想法）时不显示标题。 */
   refTitles?: Map<string, string>;
+  /** 话题回复数；有值或本身带引用卡片时显示「N 条回复 / 回复话题」入口。 */
+  replyCount?: number;
+  onOpenTopic?: (rootId: string) => void;
 }
 
-export function MessageBubble({ message, sender, meId, refTitles }: MessageBubbleProps) {
+export function MessageBubble({
+  message,
+  sender,
+  meId,
+  refTitles,
+  replyCount = 0,
+  onOpenTopic,
+}: MessageBubbleProps) {
   const navigate = useNavigate();
   const mine = message.sender_id === meId;
 
@@ -86,8 +97,29 @@ export function MessageBubble({ message, sender, meId, refTitles }: MessageBubbl
             </button>
           )
         )}
-        <div className={cn('mt-1 text-right text-[10px]', mine ? 'text-white/70' : 'text-gray-400')}>
-          {formatTime(message.created_at)}
+        <div
+          className={cn(
+            'mt-1 flex items-center gap-2 text-[10px]',
+            mine ? 'justify-end' : 'justify-start',
+          )}
+        >
+          {onOpenTopic && (replyCount > 0 || refId) && (
+            <button
+              type="button"
+              onClick={() => onOpenTopic(message.id)}
+              className={cn(
+                'inline-flex items-center gap-1 font-medium transition-opacity hover:opacity-80',
+                mine ? 'text-white/90' : 'text-brand-deep',
+              )}
+              title="查看或参与这个话题的讨论"
+            >
+              <MessagesSquare className="h-3 w-3" />
+              {replyCount > 0 ? `${replyCount} 条回复` : '回复话题'}
+            </button>
+          )}
+          <span className={mine ? 'text-white/70' : 'text-gray-400'}>
+            {formatTime(message.created_at)}
+          </span>
         </div>
       </div>
     </div>

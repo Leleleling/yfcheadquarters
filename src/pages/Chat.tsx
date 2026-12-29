@@ -47,6 +47,8 @@ export default function Chat() {
   const refParam = searchParams.get('ref');
   const refType = refParam?.startsWith('task:') ? 'task' : refParam?.startsWith('idea:') ? 'idea' : null;
   const refId = refParam ? refParam.slice(refParam.indexOf(':') + 1) : null;
+  const topicParam = searchParams.get('topic');
+  const [topicConvKey, setTopicConvKey] = useState<string | null>(null);
   const [sendingRef, setSendingRef] = useState(false);
 
   const { data: profiles = [] } = useQuery({
@@ -87,6 +89,24 @@ export default function Chat() {
     setSelected((cur) => cur ?? myGroupConvKey ?? conversations[0]?.key ?? null);
   }, [refParam, profile, myGroupConvKey, conversations]);
 
+  // 带话题参数进入时先切到该话题所在会话，再交给 ChatWindow 打开侧栏
+  useEffect(() => {
+    if (!topicParam) {
+      setTopicConvKey(null);
+      return;
+    }
+    void supabase
+      .from('messages')
+      .select('conversation_key')
+      .eq('id', topicParam)
+      .maybeSingle()
+      .then(({ data }) => {
+        const ck = (data?.conversation_key as string | undefined) ?? null;
+        setTopicConvKey(ck);
+        if (ck) setSelected(ck);
+      });
+  }, [topicParam]);
+
   if (!profile) return null;
 
   const activeKey = selected ?? (forwardId ? TOTAL_GROUP : conversations[0]?.key ?? null);
@@ -115,6 +135,24 @@ export default function Chat() {
   /** 「到聊天讨论」：先选已有会话，再确认发送；不自动建群、不默认总群。 */
   async function sendPendingRef(conversationKey: string) {
     if (!refId || !refType || !refTitle || sendingRef) return;
+    // 同一想法/任务在该会话已有话题时优先打开，避免重复开帖
+    const { data: existing } = await supabase
+      .from('messages')
+      .select('id')
+      .eq('conversation_key', conversationKey)
+      .eq(refType === 'idea' ? 'referenced_idea_id' : 'referenced_task_id', refId)
+      .is('topic_root_id', null)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (existing?.length) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('ref');
+      next.set('topic', (existing[0] as { id: string }).id);
+      setSearchParams(next);
+      setSelected(conversationKey);
+      toast.success('已打开该内容的已有话题');
+      return;
+    }
     setSendingRef(true);
     try {
       await sendMessage({
@@ -153,6 +191,9 @@ export default function Chat() {
             refId && refType && refTitle
               ? { kind: refType, title: refTitle, onSend: sendPendingRef, onCancel: clearRefParam }
               : null
+          }
+          initialTopicId={
+            topicParam && topicConvKey && selected === topicConvKey ? topicParam : null
           }
         />
       ) : (
