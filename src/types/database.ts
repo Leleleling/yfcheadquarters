@@ -46,10 +46,10 @@ export interface Task {
 }
 
 export interface TaskClaimant {
-  id: string;
   task_id: string;
-  user_id: string;
-  created_at: string;
+  /** 认领人列：线上 task_claimants 实际列名为 profile_id（与积分触发器 participants 口径一致） */
+  profile_id: string;
+  joined_at: string;
 }
 
 export interface Reaction {

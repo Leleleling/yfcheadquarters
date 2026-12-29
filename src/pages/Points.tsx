@@ -573,7 +573,8 @@ function SummaryStat({
 }
 
 function LeaderboardItem({ row, profile }: { row: LeaderboardRow; profile?: Profile }) {
-  const top3 = row.rank <= 3;
+  // 后端用 RANK()：同分并列（开月全员 0 分时 12 人都是第 1 名）；0 分不显示金银铜
+  const medal = row.rank <= 3 && row.points > 0 ? row.rank : 0;
   return (
     <li
       data-testid="leaderboard-row"
@@ -588,7 +589,7 @@ function LeaderboardItem({ row, profile }: { row: LeaderboardRow; profile?: Prof
       <span
         className={cn(
           'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-          RANK_STYLE[row.rank] ?? 'bg-black/5 text-gray-500 dark:bg-white/10 dark:text-gray-300',
+          RANK_STYLE[medal] ?? 'bg-black/5 text-gray-500 dark:bg-white/10 dark:text-gray-300',
         )}
       >
         {row.rank}
@@ -616,7 +617,7 @@ function LeaderboardItem({ row, profile }: { row: LeaderboardRow; profile?: Prof
           {row.is_me && (
             <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-white">我</span>
           )}
-          {row.rank === 1 && top3 && <Crown className="h-3.5 w-3.5 text-amber-500" />}
+          {medal === 1 && <Crown className="h-3.5 w-3.5 text-amber-500" />}
         </div>
       </div>
       <div className="shrink-0 text-right">

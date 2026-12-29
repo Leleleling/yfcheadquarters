@@ -121,9 +121,9 @@ export function usePeopleData() {
         const claims = claimantsByTask.get(t.id) ?? [];
         return {
           ...t,
-          claimantIds: claims.map((c) => c.user_id),
+          claimantIds: claims.map((c) => c.profile_id),
           claimants: claims
-            .map((c) => profileById.get(c.user_id))
+            .map((c) => profileById.get(c.profile_id))
             .filter((p): p is Profile => !!p),
           targetUser: t.target_user_id ? (profileById.get(t.target_user_id) ?? null) : null,
           creatorUser: t.created_by ? (profileById.get(t.created_by) ?? null) : null,

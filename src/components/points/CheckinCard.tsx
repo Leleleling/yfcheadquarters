@@ -82,11 +82,11 @@ export function CheckinCard() {
     <section
       aria-label="每日打卡积分"
       data-testid="checkin-card"
-      className="tp-surface flex flex-1 flex-col justify-between rounded-2xl border p-3"
+      className="tp-surface flex flex-1 flex-col justify-between rounded-2xl border p-2"
     >
       <div className="flex items-center gap-1.5">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-soft text-brand">
-          <CalendarCheck2 className="h-3.5 w-3.5" />
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand">
+          <CalendarCheck2 className="h-3 w-3" />
         </span>
         <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">每日打卡</h2>
         <button
@@ -100,7 +100,7 @@ export function CheckinCard() {
         </button>
       </div>
 
-      <div className="mt-2 flex items-center gap-3">
+      <div className="mt-1.5 flex items-center gap-2.5">
         <button
           type="button"
           data-testid="checkin-button"
@@ -114,7 +114,7 @@ export function CheckinCard() {
               : '每天打卡 +3；当天有产出再 +2；一周来满 3 天 +5'
           }
           className={cn(
-            'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all',
+            'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-all',
             s.checked_in_today
               ? 'cursor-default bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300'
               : 'bg-brand text-white shadow-sm hover:bg-brand-deep active:scale-[0.97] disabled:opacity-60',
@@ -151,7 +151,7 @@ export function CheckinCard() {
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-gray-500">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
         <span className="inline-flex items-center gap-1" data-testid="checkin-week-days">
           本周来了
           {[0, 1, 2].map((i) => (

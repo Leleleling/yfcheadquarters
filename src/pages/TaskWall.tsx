@@ -154,7 +154,7 @@ export default function TaskWall() {
     queryFn: async () => {
       const { data, error } = await supabase.from('task_claimants').select('*');
       if (error) throw error;
-      return data as { task_id: string; user_id: string }[];
+      return data as { task_id: string; profile_id: string }[];
     },
   });
 
@@ -172,7 +172,7 @@ export default function TaskWall() {
     const m = new Map<string, string[]>();
     claimants.forEach((c) => {
       const arr = m.get(c.task_id) ?? [];
-      arr.push(c.user_id);
+      arr.push(c.profile_id);
       m.set(c.task_id, arr);
     });
     return m;

@@ -47,7 +47,7 @@ export function useTasks() {
 
       const tasks: TaskWithRelations[] = visible.map((t) => {
         const claims = claimantsByTask.get(t.id) ?? [];
-        const claimantIds = claims.map((c) => c.user_id);
+        const claimantIds = claims.map((c) => c.profile_id);
         const claimants = claimantIds
           .map((id) => profilesById.get(id))
           .filter((p): p is Profile => !!p);
