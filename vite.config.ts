@@ -4,9 +4,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 import { copyFileSync } from 'node:fs';
 
-// GitHub Pages 项目页挂在子路径（如 /yfcheadquarters/）下，且不支持 SPA 深链兜底。
-// 1) base 用相对路径，保证 /assets/* 在任何子路径下都能加载；
-// 2) 构建后把 index.html 复制成 404.html，让未知路由也回退到 SPA。
+// 站点挂在自定义域名根路径（public/CNAME = yfchq.leleleling.site），GitHub Pages 不支持 SPA 深链重写：
+// 1) base 用绝对根路径 '/'，这样 404.html 在任意深链（如 /people/xxx、/points）下都能正确加载 /assets/*；
+//    （若用相对路径 './'，深链会被当成目录，资源请求变成 /people/assets/* 而 404 白屏）
+// 2) 构建后把 index.html 复制成 404.html，让未知路由也回退到 SPA，由 React Router 按原路径渲染。
 const copyIndexTo404 = {
   name: 'copy-index-to-404',
   apply: 'build' as const,
@@ -23,7 +24,7 @@ const copyIndexTo404 = {
 };
 
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [
     react(),
     VitePWA({
