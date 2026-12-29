@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
   Check,
-  ChevronDown,
   Clock3,
   Pencil,
   Trash2,
@@ -65,10 +64,24 @@ export function TaskCard({
   highlight?: boolean;
   /** 可选：成员 id→资料，用于表情鼓励显示是谁点的。 */
   profilesById?: Map<string, Profile>;
-  /** 默认展开全部详情（日历抽屉等需要完整信息的场景）；任务墙默认收起，点击卡片展开。 */
+  /** 默认展开全部详情（日历抽屉等需要完整信息的场景）；任务墙由鼠标悬停展开。 */
   defaultExpanded?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  // 桌面端鼠标悬停展开；触屏无 hover，保留点击卡片展开
+  const [hasHover] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches,
+  );
+  const hoverDriven = hasHover && !defaultExpanded;
+  const [hoverExpanded, setHoverExpanded] = useState(false);
+  const [clickExpanded, setClickExpanded] = useState(defaultExpanded);
+  const expanded = hoverDriven ? hoverExpanded : clickExpanded;
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    },
+    [],
+  );
   const navigate = useNavigate();
   const color = useMemo(
     () =>
@@ -129,19 +142,32 @@ export function TaskCard({
   const showActions =
     (!isDone && (canCompleteTask || canDelayTask)) || canChangeTaskDeadline || canManage;
 
-  const toggleExpanded = () => setExpanded((v) => !v);
+  const handleMouseEnter = () => {
+    if (!hoverDriven) return;
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setHoverExpanded(true), 60);
+  };
+  const handleMouseLeave = () => {
+    if (!hoverDriven) return;
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setHoverExpanded(false), 120);
+  };
   const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (hoverDriven) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, a, input, textarea, select, label, [role="dialog"]')) return;
-    setExpanded((v) => !v);
+    setClickExpanded((v) => !v);
   };
 
   return (
     <div
       id={`task-card-${task.id}`}
       onClick={handleCardClick}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       className={cn(
-        'relative flex cursor-pointer flex-col rounded-xl border p-3 shadow-sm transition-colors',
+        'relative flex flex-col rounded-xl border p-3 shadow-sm transition-colors',
+        hoverDriven ? 'cursor-default' : 'cursor-pointer',
         isDone
           ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
           : 'border-black/5 bg-[var(--tp-surface)]',
@@ -152,7 +178,7 @@ export function TaskCard({
         className={cn('absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full', barCls)}
       />
 
-      {/* 标题独占一行完整显示，徽标与展开按钮另起一行，避免标题被挤到省略号 */}
+      {/* 标题独占一行完整显示，徽标另起一行，避免标题被挤到省略号 */}
       <div className="mb-1.5 pl-2">
         <h3
           className={cn(
@@ -193,22 +219,6 @@ export function TaskCard({
           >
             {task.category}
           </span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleExpanded();
-            }}
-            className="ml-auto inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-brand-soft px-2 text-[11px] font-semibold text-brand-deep ring-1 ring-inset ring-brand/25 transition-colors hover:bg-brand/15"
-            aria-expanded={expanded}
-            aria-label={expanded ? '收起任务详情' : '展开任务详情'}
-            title={expanded ? '收起详情' : '展开详情'}
-          >
-            {expanded ? '收起' : '展开'}
-            <ChevronDown
-              className={cn('h-3 w-3 transition-transform', expanded && 'rotate-180')}
-            />
-          </button>
         </div>
       </div>
 

@@ -481,7 +481,7 @@ export default function TaskWall() {
               {scope !== 'all' && (
                 <span className="text-[11px] text-gray-400">{SCOPE_HINT[scope]}</span>
               )}
-              <span className="ml-auto text-[11px] text-gray-400">点击卡片展开详情</span>
+              <span className="ml-auto text-[11px] text-gray-400">悬停卡片展开详情</span>
             </div>
             {openTasks.length === 0 ? (
               <div className="rounded-xl border border-dashed border-black/10 py-12 text-center text-sm text-gray-400">
@@ -506,7 +506,7 @@ export default function TaskWall() {
             )}
           </section>
 
-          {/* 所有已完成的任务：完整列表放在页面底部，点击卡片可展开详情 */}
+          {/* 所有已完成的任务：完整列表放在页面底部，悬停卡片展开详情 */}
           {allDoneTasks.length > 0 && (
             <section aria-label="所有已完成的任务" className="mt-8">
               <div className="mb-2.5 flex items-center gap-2">
@@ -514,7 +514,7 @@ export default function TaskWall() {
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                   {allDoneTasks.length}
                 </span>
-                <span className="text-[11px] text-gray-400">按完成时间倒序 · 点击卡片展开详情</span>
+                <span className="text-[11px] text-gray-400">按完成时间倒序 · 悬停卡片展开详情</span>
               </div>
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {allDoneTasks.map((task) => (
