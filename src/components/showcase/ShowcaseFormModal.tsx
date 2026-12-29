@@ -407,7 +407,7 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
 
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="showcase-desc">
-            一句话说明（选填）
+            备注（选填）
           </label>
           <Textarea
             id="showcase-desc"

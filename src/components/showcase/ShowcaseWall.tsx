@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronLeft,
@@ -14,7 +13,6 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../lib/rbac';
 import {
@@ -33,7 +31,7 @@ import {
 import { useToast } from '../ui/Toast';
 import { ShowcaseFormModal } from './ShowcaseFormModal';
 import { cn } from '../ui/cn';
-import type { Profile, ShowcaseItem, ShowcaseKind } from '../../types/database';
+import type { ShowcaseItem, ShowcaseKind } from '../../types/database';
 
 const COLLAPSED_COUNT = 6;
 
@@ -89,14 +87,6 @@ export function ShowcaseWall() {
   const toast = useToast();
   const { data: items = [], isLoading, isError, error } = useShowcaseItems();
   const remove = useDeleteShowcaseItem();
-  const { data: profiles = [] } = useQuery({
-    queryKey: ['profiles'],
-    queryFn: async () => {
-      const { data, error: err } = await supabase.from('profiles').select('*').order('display_name');
-      if (err) throw err;
-      return data as Profile[];
-    },
-  });
   const [addOpen, setAddOpen] = useState(false);
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -104,7 +94,6 @@ export function ShowcaseWall() {
 
   const canAdd = !!profile && (isAdmin(profile) || profile.role === 'L2_leader');
   const canDelete = isAdmin(profile);
-  const profilesById = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
 
   const counts = useMemo(() => {
     const base: Record<'all' | ShowcaseKind, number> = {
@@ -302,7 +291,6 @@ export function ShowcaseWall() {
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visible.map((item) => {
-                const author = profilesById.get(item.created_by)?.display_name ?? '未知';
                 const imageUrl = showcaseImageUrl(item.image_path);
                 const { ytId, igRef } = resolveMedia(item);
                 const isShort = item.kind === 'short';
@@ -388,8 +376,9 @@ export function ShowcaseWall() {
                           <h3 className="line-clamp-1 text-sm font-semibold text-white drop-shadow">
                             {item.title}
                           </h3>
-                          <p className="mt-0.5 text-[11px] text-white/70">
-                            {author} · {formatDate(item.created_at)}
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-white/70">
+                            {item.description ? `${item.description} · ` : ''}
+                            {formatDate(item.created_at)}
                           </p>
                         </div>
                       </div>
@@ -531,10 +520,7 @@ export function ShowcaseWall() {
             )}
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-white">
               <h3 className="text-base font-semibold">{active.title}</h3>
-              <span className="text-xs text-white/60">
-                {profilesById.get(active.created_by)?.display_name ?? '未知'} ·{' '}
-                {formatDate(active.created_at)}
-              </span>
+              <span className="text-xs text-white/60">{formatDate(active.created_at)}</span>
               {activeMedia.ytId && (
                 <a
                   href={youtubeWatchUrl(activeMedia.ytId)}
