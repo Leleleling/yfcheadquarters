@@ -171,16 +171,20 @@ export function TaskCard({
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={cn(
-        'relative flex flex-col rounded-xl border p-3 shadow-sm transition-colors',
+        'group relative flex flex-col rounded-xl border p-3 shadow-sm transition-all',
         hoverDriven ? 'cursor-default' : 'cursor-pointer',
         isDone
           ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
           : 'border-black/5 bg-[var(--tp-surface)]',
+        'hover:border-brand/50 hover:shadow-md hover:shadow-brand/10',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
     >
       <span
-        className={cn('absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full', barCls)}
+        className={cn(
+          'absolute left-0 top-3 h-[calc(100%-1.5rem)] w-1 rounded-full transition-all group-hover:w-1.5 group-hover:brightness-110',
+          barCls,
+        )}
       />
       {!defaultExpanded && (
         <button
@@ -207,7 +211,7 @@ export function TaskCard({
       <div className="mb-1.5 pl-2">
         <h3
           className={cn(
-            'break-words pr-6 text-sm font-semibold leading-5',
+            'break-words pr-6 text-sm font-semibold leading-5 transition-colors group-hover:font-bold group-hover:text-brand-deep',
             isDone ? 'text-gray-500' : 'text-gray-900',
           )}
           title={task.title}
