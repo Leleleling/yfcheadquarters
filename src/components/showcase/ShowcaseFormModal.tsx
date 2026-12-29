@@ -19,6 +19,8 @@ import {
   instagramTypeLabel,
   parseInstagramUrl,
   parseYouTubeId,
+  SHOWCASE_IMAGE_ACCEPT,
+  SHOWCASE_IMAGE_TYPES,
   SHOWCASE_MAX_IMAGE_BYTES,
   youtubeThumb,
   youtubeWatchUrl,
@@ -118,8 +120,8 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
     const picked = e.target.files?.[0];
     e.target.value = '';
     if (!picked) return;
-    if (!picked.type.startsWith('image/')) {
-      toast.error('请选择图片文件');
+    if (!(SHOWCASE_IMAGE_TYPES as readonly string[]).includes(picked.type)) {
+      toast.error('仅支持 JPG / PNG / WebP / GIF / AVIF 图片');
       return;
     }
     if (picked.size > SHOWCASE_MAX_IMAGE_BYTES) {
@@ -266,7 +268,7 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept={SHOWCASE_IMAGE_ACCEPT}
               className="hidden"
               onChange={onPickFile}
               data-testid="showcase-file-input"
@@ -300,7 +302,7 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
                 className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-black/15 bg-black/[0.02] px-4 py-6 text-xs text-gray-500 transition-colors hover:border-brand/40 hover:bg-brand-soft/40 dark:border-white/15 dark:bg-white/[0.03]"
               >
                 <Upload className="mb-1.5 h-5 w-5 text-gray-400" />
-                点击选择图片（JPG / PNG / WebP / GIF，≤ 5MB）
+                点击选择图片（JPG / PNG / WebP / GIF / AVIF，≤ 5MB）
               </button>
             )}
           </div>
@@ -414,7 +416,7 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
-            maxLength={200}
+            maxLength={300}
             placeholder="例如：2026 春季宣传片 / 某项目成片"
           />
         </div>

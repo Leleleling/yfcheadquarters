@@ -3,6 +3,15 @@ import { supabase } from './supabase';
 
 export const SHOWCASE_BUCKET = 'showcase';
 export const SHOWCASE_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** 与后端存储桶 allowed_mime_types 保持一致 */
+export const SHOWCASE_IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+] as const;
+export const SHOWCASE_IMAGE_ACCEPT = SHOWCASE_IMAGE_TYPES.join(',');
 
 const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
@@ -98,7 +107,9 @@ export function instagramTypeLabel(type: InstagramRef['type']): string {
 }
 
 export async function uploadShowcaseImage(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error('请选择图片文件');
+  if (!(SHOWCASE_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    throw new Error('仅支持 JPG / PNG / WebP / GIF / AVIF 图片');
+  }
   if (file.size > SHOWCASE_MAX_IMAGE_BYTES) throw new Error('图片不能超过 5MB');
   const safeName = file.name.replace(/[^\w.\-]/g, '_');
   const path = `${Date.now()}-${Math.random().toString(36).slice(2)}_${safeName}`;
