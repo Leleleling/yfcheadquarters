@@ -18,6 +18,7 @@ import { TASK_TYPE_OPTIONS, type Profile, type Reaction, type Task } from '../ty
 import { TaskCard } from '../components/task/TaskCard';
 import { RecentDoneCard } from '../components/task/RecentDoneCard';
 import { IdeaStripCard } from '../components/ideas/IdeaStripCard';
+import { ShowcaseWall } from '../components/showcase/ShowcaseWall';
 import { useIdeas } from '../hooks/queries/useIdeas';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { TimeStatusPicker } from '../components/task/TimeStatusPicker';
@@ -346,6 +347,9 @@ export default function TaskWall() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
+      {/* 团队作品墙：任务墙最上方的大图展示区（全员可见，组长/管理员可添加，仅管理员可删除） */}
+      <ShowcaseWall />
+
       {/* 最近完成 + 想法箱：时间状态上方并排两条横滑紧凑条，不占首屏高度 */}
       <div className="mb-2.5 flex flex-col gap-3 lg:flex-row">
           {!isLoading && recentDone.length > 0 && (

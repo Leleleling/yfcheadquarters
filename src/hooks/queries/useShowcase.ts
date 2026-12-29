@@ -1,0 +1,121 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
+import { SHOWCASE_BUCKET, uploadShowcaseImage } from '../../lib/showcase';
+import type { ShowcaseItem, ShowcaseKind } from '../../types/database';
+
+/** 团队作品墙列表：全员可见、不分组，按添加时间倒序。 */
+export function useShowcaseItems() {
+  return useQuery({
+    queryKey: ['showcase-items'],
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async (): Promise<ShowcaseItem[]> => {
+      const { data, error } = await supabase
+        .from('showcase_items')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as ShowcaseItem[];
+    },
+  });
+}
+
+export interface ShowcaseDraft {
+  title: string;
+  description: string | null;
+  kind: ShowcaseKind;
+  youtubeId?: string | null;
+  imageFile?: File | null;
+}
+
+function friendlyInsertError(message: string): string | null {
+  if (/relation .*showcase_items.* does not exist|Could not find the table|PGRST205/i.test(message)) {
+    return '作品墙数据表尚未部署，请联系管理员或后端';
+  }
+  if (/row-level security/i.test(message)) {
+    return '只有组长和管理员可以添加作品';
+  }
+  return null;
+}
+
+/** 添加作品：图片先上传 showcase 公开桶，再写入 showcase_items；失败时清理刚上传的图片。 */
+export function useAddShowcaseItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (draft: ShowcaseDraft): Promise<ShowcaseItem> => {
+      const { data: auth } = await supabase.auth.getUser();
+      const myId = auth.user?.id;
+      if (!myId) throw new Error('未登录');
+
+      let imagePath: string | null = null;
+      if (draft.kind === 'image') {
+        if (!draft.imageFile) throw new Error('请选择图片');
+        imagePath = await uploadShowcaseImage(draft.imageFile);
+      }
+
+      const { data, error } = await supabase
+        .from('showcase_items')
+        .insert({
+          title: draft.title.trim(),
+          description: draft.description?.trim() || null,
+          kind: draft.kind,
+          youtube_id: draft.kind === 'youtube' ? (draft.youtubeId ?? null) : null,
+          image_path: imagePath,
+          created_by: myId,
+        })
+        .select('*')
+        .single();
+
+      if (error) {
+        if (imagePath) {
+          void supabase.storage
+            .from(SHOWCASE_BUCKET)
+            .remove([imagePath])
+            .then(
+              () => undefined,
+              () => undefined,
+            );
+        }
+        throw new Error(friendlyInsertError(error.message) ?? error.message);
+      }
+      return data as ShowcaseItem;
+    },
+    onSuccess: (item) => {
+      qc.setQueryData<ShowcaseItem[]>(['showcase-items'], (old = []) => [
+        item,
+        ...old.filter((x) => x.id !== item.id),
+      ]);
+      void qc.invalidateQueries({ queryKey: ['showcase-items'] });
+    },
+  });
+}
+
+/** 删除作品：RLS 只允许管理员；图片作品同时清理存储对象（清理失败不影响记录删除）。 */
+export function useDeleteShowcaseItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (item: ShowcaseItem): Promise<string> => {
+      const { error } = await supabase.from('showcase_items').delete().eq('id', item.id);
+      if (error) {
+        if (/row-level security/i.test(error.message)) {
+          throw new Error('只有管理员可以删除作品');
+        }
+        throw error;
+      }
+      if (item.kind === 'image' && item.image_path && !/^https?:\/\//i.test(item.image_path)) {
+        void supabase.storage
+          .from(SHOWCASE_BUCKET)
+          .remove([item.image_path])
+          .then(
+            () => undefined,
+            () => undefined,
+          );
+      }
+      return item.id;
+    },
+    onSuccess: (id) => {
+      qc.setQueryData<ShowcaseItem[]>(['showcase-items'], (old = []) => old.filter((x) => x.id !== id));
+      void qc.invalidateQueries({ queryKey: ['showcase-items'] });
+    },
+  });
+}

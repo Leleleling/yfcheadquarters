@@ -217,3 +217,19 @@ export const TALENT_OPTIONS: string[] = [
   '🌟',
   '🧠',
 ];
+
+/** 团队作品墙（全员可见、不分组）：YouTube 视频或图片，组长/管理员可添加，仅管理员可删除。 */
+export type ShowcaseKind = 'youtube' | 'image';
+
+export interface ShowcaseItem {
+  id: string;
+  title: string;
+  description: string | null;
+  kind: ShowcaseKind;
+  /** kind='youtube' 时为 11 位视频 ID；否则为 null */
+  youtube_id: string | null;
+  /** kind='image' 时为 showcase 存储桶内的对象路径；否则为 null */
+  image_path: string | null;
+  created_by: string;
+  created_at: string;
+}

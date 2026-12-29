@@ -49,7 +49,7 @@ export function Modal({
           'tp-surface tp-pop-in relative z-10 w-full rounded-t-card p-6',
           variant === 'sheet'
             ? 'max-h-[82vh] max-w-2xl overflow-y-auto'
-            : 'max-w-lg sm:rounded-card',
+            : 'max-h-[90vh] max-w-lg overflow-y-auto sm:rounded-card',
           className,
         )}
       >
