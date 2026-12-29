@@ -7,7 +7,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 const variantClass = {
   plain: 'border-none bg-transparent text-3xl font-semibold placeholder:font-normal',
-  field: 'tp-surface tp-border h-11 border px-3 text-sm',
+  field: 'tp-surface tp-border h-11 border px-3 text-sm text-[var(--tp-text)]',
 };
 
 export function Input({ variant = 'field', className, ...props }: InputProps) {

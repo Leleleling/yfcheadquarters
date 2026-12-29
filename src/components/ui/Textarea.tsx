@@ -9,7 +9,7 @@ export function Textarea({ className, rows = 4, ...props }: TextareaProps) {
     <textarea
       rows={rows}
       className={cn(
-        'tp-focus tp-surface tp-border w-full resize-y border p-3 text-sm outline-none transition-all duration-200 placeholder:opacity-45',
+        'tp-focus tp-surface tp-border w-full resize-y border p-3 text-sm text-[var(--tp-text)] outline-none transition-all duration-200 placeholder:opacity-45',
         className,
       )}
       {...props}
