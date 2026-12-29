@@ -9,6 +9,7 @@ import Chat from './pages/Chat';
 import Notifications from './pages/Notifications';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
+import Points from './pages/Points';
 import Admin from './pages/Admin';
 import Settings from './pages/Settings';
 import { AppLayout } from './components/layout/AppLayout';
@@ -28,6 +29,7 @@ export default function App() {
           >
             <Route path="/" element={<TaskWall />} />
             <Route path="/calendar" element={<Calendar />} />
+            <Route path="/points" element={<Points />} />
             <Route path="/ideas" element={<Ideas />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/notifications" element={<Notifications />} />

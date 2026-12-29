@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePeopleData } from '../hooks/queries/usePeople';
+import { useAllStickerAwards } from '../hooks/queries/usePoints';
+import { StickerBadge } from '../components/points/StickerBadge';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ROLE_BADGE } from '../lib/badge';
 import { ROLE_LABEL } from '../types/database';
@@ -12,6 +14,16 @@ import type { Profile } from '../types/database';
 export default function People() {
   const { profile: me } = useAuth();
   const { data, isLoading, error } = usePeopleData();
+  const { data: allStickers = [] } = useAllStickerAwards();
+  const stickersByUser = useMemo(() => {
+    const m = new Map<string, typeof allStickers>();
+    allStickers.forEach((s) => {
+      const arr = m.get(s.user_id) ?? [];
+      if (arr.length < 3) arr.push(s);
+      m.set(s.user_id, arr);
+    });
+    return m;
+  }, [allStickers]);
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('all');
 
@@ -124,6 +136,9 @@ export default function People() {
                         >
                           {ROLE_LABEL[p.role]}
                         </span>
+                        {stickersByUser.get(p.id)?.map((s) => (
+                          <StickerBadge key={s.id} stickerKey={s.sticker_key} month={s.month_key} size="sm" />
+                        ))}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
                         <span>{p.time_status ?? '未设置忙闲'}</span>

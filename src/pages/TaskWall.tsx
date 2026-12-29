@@ -20,7 +20,7 @@ import { RecentDoneCard } from '../components/task/RecentDoneCard';
 import { IdeaStripCard } from '../components/ideas/IdeaStripCard';
 import { ShowcaseWall } from '../components/showcase/ShowcaseWall';
 import { MiniCalendarCard } from '../components/task/MiniCalendarCard';
-import { CheckinPlaceholder } from '../components/task/CheckinPlaceholder';
+import { CheckinCard } from '../components/points/CheckinCard';
 import { useIdeas } from '../hooks/queries/useIdeas';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { TimeStatusPicker } from '../components/task/TimeStatusPicker';
@@ -357,7 +357,7 @@ export default function TaskWall() {
         </div>
         <aside aria-label="日历与打卡" className="flex min-w-0 flex-col gap-3">
           <MiniCalendarCard tasks={data ?? []} />
-          <CheckinPlaceholder />
+          <CheckinCard />
         </aside>
       </div>
 

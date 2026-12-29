@@ -239,3 +239,118 @@ export interface ShowcaseItem {
   created_by: string;
   created_at: string;
 }
+
+/** ===== 积分与打卡系统（契约见《后端专家任务-积分与打卡系统.md》） ===== */
+
+export type PointsAction =
+  | 'checkin'
+  | 'checkin_effective'
+  | 'weekly_active'
+  | 'task_complete'
+  | 'chat'
+  | 'mention'
+  | 'mention_reply'
+  | 'encourage'
+  | 'time_status'
+  | 'idea_post'
+  | 'idea_reply'
+  | 'idea_adopted'
+  | 'catch_up_bonus'
+  | 'revoke'
+  | 'manual'
+  | 'decay';
+
+/** 积分流水 action 的中文名（未知 action 原样显示） */
+export const POINT_ACTION_LABEL: Record<string, string> = {
+  checkin: '每日打卡',
+  checkin_effective: '有效打卡',
+  weekly_active: '本周活跃',
+  task_complete: '完成任务',
+  chat: '有效聊天',
+  mention: '@ 队友并获回应',
+  mention_reply: '回应队友的 @',
+  encourage: '给队友点鼓励',
+  time_status: '更新我的时间状态',
+  idea_post: '发布想法',
+  idea_reply: '回复想法',
+  idea_adopted: '想法被采纳',
+  catch_up_bonus: '追赶加成',
+  revoke: '撤销扣回',
+  manual: '管理员调整',
+  decay: '休眠衰减',
+};
+
+export interface PointLedgerEntry {
+  id: number;
+  user_id: string;
+  action: string;
+  points: number;
+  note: string | null;
+  ref_type: string | null;
+  ref_id: string | null;
+  week_key: string;
+  month_key: string;
+  created_at: string;
+}
+
+/** my_points_summary() 返回结构（已做数字归一化） */
+export interface PointsSummary {
+  checked_in_today: boolean;
+  effective_today: boolean;
+  checked_days_this_week: number;
+  weekly_active: boolean;
+  today_points: number;
+  week_points: number;
+  month_points: number;
+  total_points: number;
+  month_rank: number;
+  total_rank: number;
+  member_count: number;
+  daily_cap: number;
+  weekly_cap: number;
+}
+
+/** checkin_today() 返回结构 */
+export interface CheckinResult {
+  already: boolean;
+  base: number;
+  effective: boolean;
+  effective_points: number;
+  weekly_active: boolean;
+  weekly_active_points: number;
+  awarded: number;
+  checked_days_this_week: number;
+}
+
+/** get_points_leaderboard(p_scope) 返回行 */
+export interface LeaderboardRow {
+  user_id: string;
+  display_name: string;
+  role: Role;
+  group_id: string | null;
+  points: number;
+  rank: number;
+  is_me: boolean;
+}
+
+export type StickerKey = 'month_champion' | 'month_runner_up' | 'month_third';
+
+export interface StickerAward {
+  id: number;
+  user_id: string;
+  month_key: string;
+  rank: number;
+  sticker_key: StickerKey;
+  points: number;
+  created_at: string;
+}
+
+export const STICKER_META: Record<StickerKey, { label: string; short: string }> = {
+  month_champion: { label: '月赛冠军', short: '冠军' },
+  month_runner_up: { label: '月赛亚军', short: '亚军' },
+  month_third: { label: '月赛季军', short: '季军' },
+};
+
+/** 每日 / 每周基础分封顶（与后端一致） */
+export const POINTS_DAILY_CAP = 25;
+export const POINTS_WEEKLY_CAP = 80;

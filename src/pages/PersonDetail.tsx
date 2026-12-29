@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canAssignTo, taskBelongsTo, usePeopleData } from '../hooks/queries/usePeople';
+import { useUserStickers } from '../hooks/queries/usePoints';
+import { StickerBadge } from '../components/points/StickerBadge';
 import { TaskCard } from '../components/task/TaskCard';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { UserAvatar } from '../components/common/UserAvatar';
@@ -21,6 +23,7 @@ export default function PersonDetail() {
   const [assignOpen, setAssignOpen] = useState(false);
 
   const person = id ? data?.profileById.get(id) : undefined;
+  const { data: stickers = [] } = useUserStickers(person?.id);
 
   const assigned = useMemo(
     () => (data && person ? data.tasks.filter((t) => taskBelongsTo(t, person)) : []),
@@ -112,6 +115,15 @@ export default function PersonDetail() {
                 ))}
               </div>
             ) : null}
+
+            {stickers.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="person-stickers">
+                <span className="text-xs text-gray-400">月赛贴纸</span>
+                {stickers.map((s) => (
+                  <StickerBadge key={s.id} stickerKey={s.sticker_key} month={s.month_key} size="md" showLabel />
+                ))}
+              </div>
+            )}
           </div>
 
           {canAssign && (
