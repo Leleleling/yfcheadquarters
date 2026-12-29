@@ -48,8 +48,49 @@ export function youtubeWatchUrl(id: string): string {
   return `https://www.youtube.com/watch?v=${id}`;
 }
 
-/** 图片作品地址：存储路径转公共 URL；已是 http(s) 链接则原样使用。 */
-export function showcaseImageUrl(path: string | null | undefined): string | null {
+export interface InstagramRef {
+  /** p=帖子，reel=Reels，tv=IGTV */
+  type: 'p' | 'reel' | 'tv';
+  code: string;
+  /** 规范化后的帖子链接 */
+  url: string;
+}
+
+const IG_CODE_RE = /^[A-Za-z0-9_-]{5,24}$/;
+
+/**
+ * 解析 Instagram 链接：支持 /reel/<code>/、/p/<code>/、/tv/<code>/、
+ * /reels/<code>/（含 /<username>/reel/<code>/ 形式、instagr.am 短域名、带查询参数）。
+ */
+export function parseInstagramUrl(input: string | null | undefined): InstagramRef | null {
+  const raw = (input ?? '').trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+    const host = url.hostname.replace(/^www\.|^m\./, '').toLowerCase();
+    if (host !== 'instagram.com' && host !== 'instagr.am') return null;
+    const parts = url.pathname.split('/').filter(Boolean);
+    const idx = parts.findIndex((p) => ['p', 'reel', 'reels', 'tv'].includes(p.toLowerCase()));
+    if (idx < 0) return null;
+    const typeRaw = parts[idx].toLowerCase();
+    const type = (typeRaw === 'reels' ? 'reel' : typeRaw) as InstagramRef['type'];
+    const code = parts[idx + 1] ?? '';
+    if (!IG_CODE_RE.test(code)) return null;
+    return { type, code, url: `https://www.instagram.com/${type}/${code}/` };
+  } catch {
+    return null;
+  }
+}
+
+export function instagramEmbedUrl(ref: InstagramRef): string {
+  return `https://www.instagram.com/${ref.type}/${ref.code}/embed/`;
+}
+
+export function instagramTypeLabel(type: InstagramRef['type']): string {
+  return type === 'reel' ? 'Reels' : type === 'tv' ? '视频' : '帖子';
+}
+
+/** 图片作品地址：存储路径转公共 URL；已是 http(s) 链接则原样使用。 */export function showcaseImageUrl(path: string | null | undefined): string | null {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
   const { data } = supabase.storage.from(SHOWCASE_BUCKET).getPublicUrl(path);

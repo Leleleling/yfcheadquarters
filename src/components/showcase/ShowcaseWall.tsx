@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Clapperboard,
   Image as ImageIcon,
+  Instagram,
   Play,
   Plus,
   Trash2,
@@ -17,6 +18,9 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../lib/rbac';
 import {
+  instagramEmbedUrl,
+  instagramTypeLabel,
+  parseInstagramUrl,
   showcaseImageUrl,
   youtubeEmbed,
   youtubeThumb,
@@ -29,13 +33,33 @@ import {
 import { useToast } from '../ui/Toast';
 import { ShowcaseFormModal } from './ShowcaseFormModal';
 import { cn } from '../ui/cn';
-import type { Profile, ShowcaseItem } from '../../types/database';
+import type { Profile, ShowcaseItem, ShowcaseKind } from '../../types/database';
 
 const COLLAPSED_COUNT = 6;
+
+const KIND_FILTERS: { key: 'all' | ShowcaseKind; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'youtube', label: 'YouTube 视频' },
+  { key: 'short', label: '小视频' },
+  { key: 'image', label: '图片' },
+];
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+/** 卡片/预览通用的作品信息：视频 ID（长视频或 Shorts）与 Instagram 引用。 */
+function resolveMedia(item: ShowcaseItem) {
+  const ytId =
+    item.kind === 'youtube' || (item.kind === 'short' && item.platform === 'youtube')
+      ? item.youtube_id
+      : null;
+  const igRef =
+    item.kind === 'short' && item.platform === 'instagram'
+      ? parseInstagramUrl(item.instagram_url)
+      : null;
+  return { ytId, igRef };
 }
 
 /** YouTube 缩略图：优先 maxresdefault，缺失时回退 hqdefault。 */
@@ -58,7 +82,7 @@ function YouTubeThumb({ id, alt, className }: { id: string; alt: string; classNa
 
 /**
  * 任务墙最上方的团队作品墙：全员可见、不分组的大图展示区。
- * 作品以 YouTube 视频为主，也支持图片；组长与管理员可添加，仅管理员可删除。
+ * 分类：YouTube 视频 / 小视频（YouTube Shorts、Instagram）/ 图片；组长与管理员可添加，仅管理员可删除。
  */
 export function ShowcaseWall() {
   const { profile } = useAuth();
@@ -76,38 +100,59 @@ export function ShowcaseWall() {
   const [addOpen, setAddOpen] = useState(false);
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [kindFilter, setKindFilter] = useState<'all' | ShowcaseKind>('all');
 
   const canAdd = !!profile && (isAdmin(profile) || profile.role === 'L2_leader');
   const canDelete = isAdmin(profile);
   const profilesById = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
-  const visible = expanded ? items : items.slice(0, COLLAPSED_COUNT);
-  const activeIndex = lightboxId ? items.findIndex((i) => i.id === lightboxId) : -1;
-  const active = activeIndex >= 0 ? items[activeIndex] : null;
 
-  // 预览关闭 / 作品被删时清理 lightboxId
+  const counts = useMemo(() => {
+    const base: Record<'all' | ShowcaseKind, number> = {
+      all: items.length,
+      youtube: 0,
+      short: 0,
+      image: 0,
+    };
+    for (const it of items) base[it.kind] += 1;
+    return base;
+  }, [items]);
+
+  const filtered = useMemo(
+    () => (kindFilter === 'all' ? items : items.filter((i) => i.kind === kindFilter)),
+    [items, kindFilter],
+  );
+  const visible = expanded ? filtered : filtered.slice(0, COLLAPSED_COUNT);
+  const activeIndex = lightboxId ? filtered.findIndex((i) => i.id === lightboxId) : -1;
+  const active = activeIndex >= 0 ? filtered[activeIndex] : null;
+
+  // 当前分类被删空时自动回到「全部」；预览对象失效时关闭预览
+  useEffect(() => {
+    if (kindFilter !== 'all' && counts[kindFilter] === 0) setKindFilter('all');
+  }, [kindFilter, counts]);
+
   useEffect(() => {
     if (lightboxId && !items.some((i) => i.id === lightboxId)) setLightboxId(null);
   }, [items, lightboxId]);
 
-  // 预览键盘操作：Esc 关闭，左右切换
+  // 预览键盘操作：Esc 关闭，左右切换（在当前分类内）
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightboxId(null);
-      if (e.key === 'ArrowLeft' && items.length > 1) {
-        setLightboxId(items[(activeIndex - 1 + items.length) % items.length].id);
+      if (e.key === 'ArrowLeft' && filtered.length > 1) {
+        setLightboxId(filtered[(activeIndex - 1 + filtered.length) % filtered.length].id);
       }
-      if (e.key === 'ArrowRight' && items.length > 1) {
-        setLightboxId(items[(activeIndex + 1) % items.length].id);
+      if (e.key === 'ArrowRight' && filtered.length > 1) {
+        setLightboxId(filtered[(activeIndex + 1) % filtered.length].id);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, activeIndex, items]);
+  }, [active, activeIndex, filtered]);
 
   function stepLightbox(step: -1 | 1) {
-    if (items.length < 2 || activeIndex < 0) return;
-    setLightboxId(items[(activeIndex + step + items.length) % items.length].id);
+    if (filtered.length < 2 || activeIndex < 0) return;
+    setLightboxId(filtered[(activeIndex + step + filtered.length) % filtered.length].id);
   }
 
   function handleDelete(item: ShowcaseItem) {
@@ -151,6 +196,8 @@ export function ShowcaseWall() {
     );
   }
 
+  const activeMedia = active ? resolveMedia(active) : { ytId: null, igRef: null };
+
   return (
     <section
       aria-label="团队作品墙"
@@ -184,14 +231,57 @@ export function ShowcaseWall() {
           )}
         </div>
 
+        {items.length > 0 && (
+          <div
+            className="mb-3 flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="作品分类"
+          >
+            {KIND_FILTERS.map((f) => {
+              const isActive = kindFilter === f.key;
+              const n = counts[f.key];
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => {
+                    setKindFilter(f.key);
+                    setExpanded(false);
+                  }}
+                  aria-pressed={isActive}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                    isActive
+                      ? 'bg-white text-stone-900 shadow-sm'
+                      : 'bg-white/10 text-white/75 hover:bg-white/20',
+                  )}
+                >
+                  {f.key === 'youtube' && <Youtube className="h-3 w-3" />}
+                  {f.key === 'short' && <Clapperboard className="h-3 w-3" />}
+                  {f.key === 'image' && <ImageIcon className="h-3 w-3" />}
+                  {f.label}
+                  <span
+                    className={cn(
+                      'rounded-full px-1 text-[10px] font-semibold leading-4',
+                      isActive ? 'bg-black/10 text-stone-700' : 'bg-white/10 text-white/70',
+                    )}
+                  >
+                    {n}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/20 bg-white/[0.04] px-4 py-10 text-center">
             <Clapperboard className="mb-2 h-8 w-8 text-white/40" />
             <p className="text-sm font-medium text-white/85">还没有作品</p>
             <p className="mt-1 text-xs text-white/55">
               {canAdd
-                ? '把团队做过的 YouTube 视频或图片放上来，整个团队都能看到'
-                : '组长或管理员添加后，这里会展示团队的 YouTube 视频和图片'}
+                ? '把团队做过的 YouTube 视频、小视频（Shorts / Instagram）或图片放上来，整个团队都能看到'
+                : '组长或管理员添加后，这里会展示团队的 YouTube 视频、小视频和图片'}
             </p>
             {canAdd && (
               <button
@@ -204,17 +294,30 @@ export function ShowcaseWall() {
               </button>
             )}
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/20 bg-white/[0.04] px-4 py-8 text-center text-xs text-white/60">
+            这个分类下还没有作品
+          </div>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visible.map((item) => {
                 const author = profilesById.get(item.created_by)?.display_name ?? '未知';
                 const imageUrl = showcaseImageUrl(item.image_path);
+                const { ytId, igRef } = resolveMedia(item);
+                const isShort = item.kind === 'short';
+                const platformLabel =
+                  item.platform === 'instagram'
+                    ? igRef
+                      ? `Instagram ${instagramTypeLabel(igRef.type)}`
+                      : 'Instagram'
+                    : 'Shorts';
                 return (
                   <article
                     key={item.id}
                     data-showcase-id={item.id}
                     data-showcase-kind={item.kind}
+                    data-showcase-platform={item.platform ?? undefined}
                     className="group relative overflow-hidden rounded-2xl bg-black/40 ring-1 ring-white/10 transition-all hover:shadow-lift hover:ring-brand/60"
                   >
                     <button
@@ -224,12 +327,21 @@ export function ShowcaseWall() {
                       className="block w-full text-left"
                     >
                       <div className="relative aspect-video w-full overflow-hidden bg-black/50">
-                        {item.kind === 'youtube' && item.youtube_id ? (
+                        {ytId ? (
                           <YouTubeThumb
-                            id={item.youtube_id}
+                            id={ytId}
                             alt={item.title}
                             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                           />
+                        ) : igRef ? (
+                          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#f9ce34] via-[#ee2a7b] to-[#6228d7] transition-transform duration-300 group-hover:scale-[1.03]">
+                            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 ring-1 ring-white/30 backdrop-blur-sm">
+                              <Instagram className="h-6 w-6 text-white" />
+                            </span>
+                            <span className="mt-1.5 text-xs font-semibold text-white/95">
+                              Instagram {instagramTypeLabel(igRef.type)}
+                            </span>
+                          </div>
                         ) : imageUrl ? (
                           <img
                             src={imageUrl}
@@ -249,6 +361,15 @@ export function ShowcaseWall() {
                               <Youtube className="h-3 w-3 text-red-400" />
                               YouTube
                             </>
+                          ) : isShort ? (
+                            <>
+                              {item.platform === 'instagram' ? (
+                                <Instagram className="h-3 w-3 text-pink-300" />
+                              ) : (
+                                <Clapperboard className="h-3 w-3 text-amber-300" />
+                              )}
+                              小视频 · {platformLabel}
+                            </>
                           ) : (
                             <>
                               <ImageIcon className="h-3 w-3 text-sky-300" />
@@ -256,7 +377,7 @@ export function ShowcaseWall() {
                             </>
                           )}
                         </span>
-                        {item.kind === 'youtube' && (
+                        {ytId && (
                           <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
                             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow-lg transition-transform duration-200 group-hover:scale-110">
                               <Play className="ml-0.5 h-5 w-5 fill-current" />
@@ -289,7 +410,7 @@ export function ShowcaseWall() {
                 );
               })}
             </div>
-            {items.length > COLLAPSED_COUNT && (
+            {filtered.length > COLLAPSED_COUNT && (
               <div className="mt-3 flex justify-center">
                 <button
                   type="button"
@@ -303,7 +424,7 @@ export function ShowcaseWall() {
                     </>
                   ) : (
                     <>
-                      展开全部 {items.length} 个作品
+                      展开全部 {filtered.length} 个作品
                       <ChevronDown className="h-3.5 w-3.5" />
                     </>
                   )}
@@ -333,7 +454,7 @@ export function ShowcaseWall() {
           >
             <X className="h-5 w-5" />
           </button>
-          {items.length > 1 && (
+          {filtered.length > 1 && (
             <>
               <button
                 type="button"
@@ -363,14 +484,35 @@ export function ShowcaseWall() {
             className="relative w-full max-w-5xl px-8 sm:px-12"
             onClick={(e) => e.stopPropagation()}
           >
-            {active.kind === 'youtube' && active.youtube_id ? (
+            {active.kind === 'youtube' && activeMedia.ytId ? (
               <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl">
                 <iframe
                   key={active.id}
-                  src={youtubeEmbed(active.youtube_id)}
+                  src={youtubeEmbed(activeMedia.ytId)}
                   title={active.title}
                   className="h-full w-full"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              </div>
+            ) : active.kind === 'short' && activeMedia.ytId ? (
+              <div className="mx-auto aspect-[9/16] h-[min(78vh,160vw)] max-w-full overflow-hidden rounded-2xl bg-black shadow-2xl">
+                <iframe
+                  key={active.id}
+                  src={youtubeEmbed(activeMedia.ytId)}
+                  title={active.title}
+                  className="h-full w-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              </div>
+            ) : active.kind === 'short' && activeMedia.igRef ? (
+              <div className="mx-auto h-[78vh] max-h-[760px] w-full max-w-[400px] overflow-hidden rounded-2xl bg-white shadow-2xl">
+                <iframe
+                  key={active.id}
+                  src={instagramEmbedUrl(activeMedia.igRef)}
+                  title={active.title}
+                  className="h-full w-full"
                   allowFullScreen
                 />
               </div>
@@ -393,14 +535,24 @@ export function ShowcaseWall() {
                 {profilesById.get(active.created_by)?.display_name ?? '未知'} ·{' '}
                 {formatDate(active.created_at)}
               </span>
-              {active.kind === 'youtube' && active.youtube_id && (
+              {activeMedia.ytId && (
                 <a
-                  href={youtubeWatchUrl(active.youtube_id)}
+                  href={youtubeWatchUrl(activeMedia.ytId)}
                   target="_blank"
                   rel="noreferrer"
                   className="ml-auto text-xs font-medium text-white/80 underline hover:text-white"
                 >
-                  在 YouTube 打开 ↗
+                  {active.kind === 'short' ? '在 YouTube Shorts 打开 ↗' : '在 YouTube 打开 ↗'}
+                </a>
+              )}
+              {activeMedia.igRef && (
+                <a
+                  href={activeMedia.igRef.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto text-xs font-medium text-white/80 underline hover:text-white"
+                >
+                  在 Instagram 打开 ↗
                 </a>
               )}
             </div>

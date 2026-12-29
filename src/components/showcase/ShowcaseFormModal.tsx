@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Image as ImageIcon, Loader2, Play, Upload, X, Youtube } from 'lucide-react';
+import {
+  Clapperboard,
+  Image as ImageIcon,
+  Instagram,
+  Loader2,
+  Play,
+  Upload,
+  X,
+  Youtube,
+} from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
@@ -7,19 +16,22 @@ import { Button } from '../ui/Button';
 import { useToast } from '../ui/Toast';
 import { useAddShowcaseItem } from '../../hooks/queries/useShowcase';
 import {
+  instagramTypeLabel,
+  parseInstagramUrl,
   parseYouTubeId,
   SHOWCASE_MAX_IMAGE_BYTES,
   youtubeThumb,
   youtubeWatchUrl,
 } from '../../lib/showcase';
 import { cn } from '../ui/cn';
-import type { ShowcaseKind } from '../../types/database';
+import type { ShowcaseKind, ShowcasePlatform } from '../../types/database';
 
-/** 添加作品弹窗：支持 YouTube 链接（自动识别视频 ID 并读取标题）或上传图片。 */
+/** 添加作品弹窗：支持 YouTube 视频、小视频（YouTube Shorts / Instagram）或上传图片。 */
 export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
   const add = useAddShowcaseItem();
   const [kind, setKind] = useState<ShowcaseKind>('youtube');
+  const [platform, setPlatform] = useState<ShowcasePlatform>('youtube');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
   const [description, setDescription] = useState('');
@@ -28,12 +40,17 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
   const [fetchingTitle, setFetchingTitle] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const ytId = useMemo(() => parseYouTubeId(url), [url]);
+
+  const isYouTube = kind === 'youtube' || (kind === 'short' && platform === 'youtube');
+  const isInstagram = kind === 'short' && platform === 'instagram';
+  const ytId = useMemo(() => (isYouTube ? parseYouTubeId(url) : null), [isYouTube, url]);
+  const igRef = useMemo(() => (isInstagram ? parseInstagramUrl(url) : null), [isInstagram, url]);
 
   // 每次打开重置表单
   useEffect(() => {
     if (!open) return;
     setKind('youtube');
+    setPlatform('youtube');
     setTitle('');
     setUrl('');
     setDescription('');
@@ -56,9 +73,9 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
 
   useEffect(() => setThumbFailed(false), [ytId]);
 
-  // 识别到 YouTube 视频后尝试读取官方 oEmbed 标题，标题为空时自动填入
+  // 识别到 YouTube 视频（含 Shorts）后尝试读取官方 oEmbed 标题，标题为空时自动填入
   useEffect(() => {
-    if (!open || kind !== 'youtube' || !ytId) {
+    if (!open || !isYouTube || !ytId) {
       setFetchingTitle(false);
       return;
     }
@@ -81,7 +98,21 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
     return () => {
       cancelled = true;
     };
-  }, [open, kind, ytId]);
+  }, [open, isYouTube, ytId]);
+
+  function switchKind(next: ShowcaseKind) {
+    if (next === kind) return;
+    setKind(next);
+    setUrl('');
+    setThumbFailed(false);
+  }
+
+  function switchPlatform(next: ShowcasePlatform) {
+    if (next === platform) return;
+    setPlatform(next);
+    setUrl('');
+    setThumbFailed(false);
+  }
 
   function onPickFile(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
@@ -110,10 +141,8 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
     });
   }
 
-  const canSubmit =
-    !add.isPending &&
-    title.trim().length > 0 &&
-    (kind === 'youtube' ? !!ytId : !!file);
+  const linkOk = kind === 'image' ? !!file : isInstagram ? !!igRef : !!ytId;
+  const canSubmit = !add.isPending && title.trim().length > 0 && linkOk;
 
   async function submit() {
     if (!canSubmit) return;
@@ -122,7 +151,9 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
         title: title.trim(),
         description: description.trim() || null,
         kind,
-        youtubeId: kind === 'youtube' ? ytId : null,
+        platform: kind === 'short' ? platform : null,
+        youtubeId: isYouTube ? ytId : null,
+        instagramUrl: isInstagram ? (igRef?.url ?? null) : null,
         imageFile: kind === 'image' ? file : null,
       });
       toast.success('作品已添加到作品墙');
@@ -131,6 +162,17 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
       toast.error(e instanceof Error ? e.message : '添加失败');
     }
   }
+
+  const urlLabel = isInstagram
+    ? 'Instagram 链接'
+    : kind === 'short'
+      ? 'YouTube Shorts 链接'
+      : 'YouTube 链接';
+  const urlPlaceholder = isInstagram
+    ? '粘贴 Reels / 帖子链接，如 https://www.instagram.com/reel/… 或 /p/…'
+    : kind === 'short'
+      ? '粘贴 Shorts 链接，如 https://www.youtube.com/shorts/… 或 https://youtu.be/…'
+      : '粘贴视频链接，如 https://www.youtube.com/watch?v=… 或 https://youtu.be/…';
 
   return (
     <Modal
@@ -151,92 +193,74 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
     >
       <div className="space-y-4" data-testid="showcase-form">
         <div>
-          <div className="mb-1 text-sm font-medium text-gray-700">作品类型</div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setKind('youtube')}
-              aria-pressed={kind === 'youtube'}
-              className={cn(
-                'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
-                kind === 'youtube'
-                  ? 'border-brand bg-brand-soft text-brand-deep'
-                  : 'border-black/10 text-gray-600 hover:bg-black/5 dark:border-white/10 dark:text-gray-300',
-              )}
-            >
-              <Youtube className="h-4 w-4" />
-              YouTube 视频
-            </button>
-            <button
-              type="button"
-              onClick={() => setKind('image')}
-              aria-pressed={kind === 'image'}
-              className={cn(
-                'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
-                kind === 'image'
-                  ? 'border-brand bg-brand-soft text-brand-deep'
-                  : 'border-black/10 text-gray-600 hover:bg-black/5 dark:border-white/10 dark:text-gray-300',
-              )}
-            >
-              <ImageIcon className="h-4 w-4" />
-              图片
-            </button>
+          <div className="mb-1 text-sm font-medium text-gray-700">作品分类</div>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { key: 'youtube', label: 'YouTube 视频', icon: Youtube },
+                { key: 'short', label: '小视频', icon: Clapperboard },
+                { key: 'image', label: '图片', icon: ImageIcon },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = kind === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => switchKind(opt.key)}
+                  aria-pressed={active}
+                  className={cn(
+                    'inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors sm:text-sm',
+                    active
+                      ? 'border-brand bg-brand-soft text-brand-deep'
+                      : 'border-black/10 text-gray-600 hover:bg-black/5 dark:border-white/10 dark:text-gray-300',
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
+          {kind === 'short' && (
+            <div className="mt-2">
+              <div className="mb-1 text-xs font-medium text-gray-500">小视频平台</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => switchPlatform('youtube')}
+                  aria-pressed={platform === 'youtube'}
+                  className={cn(
+                    'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
+                    platform === 'youtube'
+                      ? 'border-brand bg-brand-soft text-brand-deep'
+                      : 'border-black/10 text-gray-600 hover:bg-black/5 dark:border-white/10 dark:text-gray-300',
+                  )}
+                >
+                  <Youtube className="h-3.5 w-3.5" />
+                  YouTube Shorts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchPlatform('instagram')}
+                  aria-pressed={platform === 'instagram'}
+                  className={cn(
+                    'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
+                    platform === 'instagram'
+                      ? 'border-brand bg-brand-soft text-brand-deep'
+                      : 'border-black/10 text-gray-600 hover:bg-black/5 dark:border-white/10 dark:text-gray-300',
+                  )}
+                >
+                  <Instagram className="h-3.5 w-3.5" />
+                  Instagram
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {kind === 'youtube' ? (
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="showcase-url">
-              YouTube 链接
-            </label>
-            <Input
-              id="showcase-url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="粘贴视频链接，如 https://www.youtube.com/watch?v=… 或 https://youtu.be/…"
-            />
-            {url.trim() && !ytId && (
-              <p className="mt-1 text-xs text-amber-600">
-                没识别到视频 ID，请粘贴完整的 YouTube 视频链接（或 11 位视频 ID）
-              </p>
-            )}
-            {ytId && (
-              <div className="mt-2">
-                <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/80">
-                  {thumbFailed ? (
-                    <div className="flex h-full w-full items-center justify-center text-xs text-white/70">
-                      缩略图加载失败，视频 ID：{ytId}
-                    </div>
-                  ) : (
-                    <img
-                      src={youtubeThumb(ytId, 'max')}
-                      alt="视频预览"
-                      className="h-full w-full object-cover"
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        const hq = youtubeThumb(ytId, 'hq');
-                        if (!img.dataset.fallback) {
-                          img.dataset.fallback = '1';
-                          img.src = hq;
-                        } else {
-                          setThumbFailed(true);
-                        }
-                      }}
-                    />
-                  )}
-                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow-lg">
-                      <Play className="ml-0.5 h-5 w-5 fill-current" />
-                    </span>
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-gray-400">
-                  已识别视频 ID：<span className="font-mono">{ytId}</span>
-                </p>
-              </div>
-            )}
-          </div>
-        ) : (
+        {kind === 'image' ? (
           <div>
             <div className="mb-1 text-sm font-medium text-gray-700">作品图片</div>
             <input
@@ -280,6 +304,80 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
               </button>
             )}
           </div>
+        ) : (
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="showcase-url">
+              {urlLabel}
+            </label>
+            <Input
+              id="showcase-url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={urlPlaceholder}
+            />
+            {url.trim() && !ytId && !igRef && (
+              <p className="mt-1 text-xs text-amber-600">
+                {isInstagram
+                  ? '没识别到 Instagram 帖子，请粘贴完整链接（instagram.com/reel/… 或 /p/…）'
+                  : '没识别到视频 ID，请粘贴完整的 YouTube 视频链接（或 11 位视频 ID）'}
+              </p>
+            )}
+            {ytId && (
+              <div className="mt-2">
+                <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/80">
+                  {thumbFailed ? (
+                    <div className="flex h-full w-full items-center justify-center text-xs text-white/70">
+                      缩略图加载失败，视频 ID：{ytId}
+                    </div>
+                  ) : (
+                    <img
+                      src={youtubeThumb(ytId, 'max')}
+                      alt="视频预览"
+                      className="h-full w-full object-cover"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        const hq = youtubeThumb(ytId, 'hq');
+                        if (!img.dataset.fallback) {
+                          img.dataset.fallback = '1';
+                          img.src = hq;
+                        } else {
+                          setThumbFailed(true);
+                        }
+                      }}
+                    />
+                  )}
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow-lg">
+                      <Play className="ml-0.5 h-5 w-5 fill-current" />
+                    </span>
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-gray-400">
+                  已识别{kind === 'short' ? ' Shorts ' : '视频 '}ID：
+                  <span className="font-mono">{ytId}</span>
+                </p>
+              </div>
+            )}
+            {igRef && (
+              <div className="mt-2">
+                <div className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#f9ce34] via-[#ee2a7b] to-[#6228d7] text-white">
+                  <div className="absolute inset-0 bg-black/20" />
+                  <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm ring-1 ring-white/30">
+                    <Instagram className="h-6 w-6" />
+                  </span>
+                  <span className="relative mt-2 text-sm font-semibold">
+                    Instagram {instagramTypeLabel(igRef.type)}
+                  </span>
+                  <span className="relative mt-0.5 font-mono text-[11px] text-white/80">{igRef.code}</span>
+                </div>
+                <p className="mt-1 text-[11px] text-gray-400">
+                  已识别 Instagram {instagramTypeLabel(igRef.type)}：
+                  <span className="font-mono">{igRef.code}</span>
+                  （保存后点击卡片可内嵌查看或跳转原链接）
+                </p>
+              </div>
+            )}
+          </div>
         )}
 
         <div>
@@ -292,7 +390,11 @@ export function ShowcaseFormModal({ open, onClose }: { open: boolean; onClose: (
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={80}
-              placeholder={kind === 'youtube' ? '视频标题（识别到链接后会自动填入，可修改）' : '给作品起个标题'}
+              placeholder={
+                isYouTube
+                  ? '视频标题（识别到链接后会自动填入，可修改）'
+                  : '给作品起个标题'
+              }
             />
             {fetchingTitle && (
               <span className="absolute right-2.5 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 text-[11px] text-gray-400">

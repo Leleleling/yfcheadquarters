@@ -350,7 +350,10 @@ export default function TaskWall() {
       {/* 团队作品墙：任务墙最上方的大图展示区（全员可见，组长/管理员可添加，仅管理员可删除） */}
       <ShowcaseWall />
 
-      {/* 最近完成 + 想法箱：时间状态上方并排两条横滑紧凑条，不占首屏高度 */}
+      {/* 我的时间状态：紧跟作品墙正下方 */}
+      <TimeStatusPicker className="mb-2.5" />
+
+      {/* 最近完成 + 想法箱：时间状态下方并排两条横滑紧凑条，不占首屏高度 */}
       <div className="mb-2.5 flex flex-col gap-3 lg:flex-row">
           {!isLoading && recentDone.length > 0 && (
             <section aria-label="最近完成" className="min-w-0 flex-1">
@@ -471,8 +474,6 @@ export default function TaskWall() {
             </div>
           </section>
         </div>
-
-      <TimeStatusPicker className="mb-2.5" />
 
       {/* 筛选条：搜索 + 种类 + 多个范围开关 */}
       <div className="mb-2.5 flex flex-wrap items-center gap-2">

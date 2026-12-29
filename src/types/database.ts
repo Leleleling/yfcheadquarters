@@ -218,16 +218,22 @@ export const TALENT_OPTIONS: string[] = [
   '🧠',
 ];
 
-/** 团队作品墙（全员可见、不分组）：YouTube 视频或图片，组长/管理员可添加，仅管理员可删除。 */
-export type ShowcaseKind = 'youtube' | 'image';
+/** 团队作品墙（全员可见、不分组）：YouTube 视频、小视频（YouTube Shorts / Instagram）或图片；组长/管理员可添加，仅管理员可删除。 */
+export type ShowcaseKind = 'youtube' | 'short' | 'image';
+/** 小视频平台：YouTube Shorts 或 Instagram（Reels / 帖子） */
+export type ShowcasePlatform = 'youtube' | 'instagram';
 
 export interface ShowcaseItem {
   id: string;
   title: string;
   description: string | null;
   kind: ShowcaseKind;
-  /** kind='youtube' 时为 11 位视频 ID；否则为 null */
+  /** 仅 kind='short' 时有值：youtube=Shorts，instagram=Reels/帖子 */
+  platform?: ShowcasePlatform | null;
+  /** kind='youtube' 或 kind='short' + platform='youtube' 时为 11 位视频 ID；否则为 null */
   youtube_id: string | null;
+  /** kind='short' + platform='instagram' 时为规范化后的 Instagram 链接；否则为 null */
+  instagram_url?: string | null;
   /** kind='image' 时为 showcase 存储桶内的对象路径；否则为 null */
   image_path: string | null;
   created_by: string;

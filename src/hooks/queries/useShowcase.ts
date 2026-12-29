@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { SHOWCASE_BUCKET, uploadShowcaseImage } from '../../lib/showcase';
-import type { ShowcaseItem, ShowcaseKind } from '../../types/database';
+import type { ShowcaseItem, ShowcaseKind, ShowcasePlatform } from '../../types/database';
 
 /** 团队作品墙列表：全员可见、不分组，按添加时间倒序。 */
 export function useShowcaseItems() {
@@ -24,7 +24,10 @@ export interface ShowcaseDraft {
   title: string;
   description: string | null;
   kind: ShowcaseKind;
+  /** 仅 kind='short' 使用 */
+  platform?: ShowcasePlatform | null;
   youtubeId?: string | null;
+  instagramUrl?: string | null;
   imageFile?: File | null;
 }
 
@@ -53,13 +56,19 @@ export function useAddShowcaseItem() {
         imagePath = await uploadShowcaseImage(draft.imageFile);
       }
 
+      const platform = draft.kind === 'short' ? (draft.platform ?? null) : null;
+      const useYouTube = draft.kind === 'youtube' || (draft.kind === 'short' && platform === 'youtube');
+      const useInstagram = draft.kind === 'short' && platform === 'instagram';
+
       const { data, error } = await supabase
         .from('showcase_items')
         .insert({
           title: draft.title.trim(),
           description: draft.description?.trim() || null,
           kind: draft.kind,
-          youtube_id: draft.kind === 'youtube' ? (draft.youtubeId ?? null) : null,
+          platform,
+          youtube_id: useYouTube ? (draft.youtubeId ?? null) : null,
+          instagram_url: useInstagram ? (draft.instagramUrl ?? null) : null,
           image_path: imagePath,
           created_by: myId,
         })
