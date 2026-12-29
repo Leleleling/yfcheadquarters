@@ -143,6 +143,22 @@ export default function Calendar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId, tasks]);
 
+  // 小日历跳转：/calendar?date=YYYY-MM-DD → 切换到该日期的日视图
+  const dateParam = searchParams.get('date');
+  useEffect(() => {
+    if (!dateParam) return;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateParam);
+    if (!m) return;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (Number.isNaN(d.getTime())) return;
+    setCursor(d);
+    setView('day');
+    const next = new URLSearchParams(searchParams);
+    next.delete('date');
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateParam]);
+
   const drawerTask = drawerId ? tasks.find((t) => t.id === drawerId) ?? null : null;
   // 任务被删除 / 被筛选掉后自动收起抽屉
   useEffect(() => {

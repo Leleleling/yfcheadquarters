@@ -19,6 +19,8 @@ import { TaskCard } from '../components/task/TaskCard';
 import { RecentDoneCard } from '../components/task/RecentDoneCard';
 import { IdeaStripCard } from '../components/ideas/IdeaStripCard';
 import { ShowcaseWall } from '../components/showcase/ShowcaseWall';
+import { MiniCalendarCard } from '../components/task/MiniCalendarCard';
+import { CheckinPlaceholder } from '../components/task/CheckinPlaceholder';
 import { useIdeas } from '../hooks/queries/useIdeas';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { TimeStatusPicker } from '../components/task/TimeStatusPicker';
@@ -348,9 +350,18 @@ export default function TaskWall() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
       {/* 团队作品墙：任务墙最上方的大图展示区（全员可见，组长/管理员可添加，仅管理员可删除） */}
-      <ShowcaseWall />
+      {/* 顶部两栏：左侧约 2/3 团队作品墙，右侧约 1/3 小日历 + 每日打卡积分预留位 */}
+      <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
+          <ShowcaseWall />
+        </div>
+        <aside aria-label="日历与打卡" className="flex min-w-0 flex-col gap-3">
+          <MiniCalendarCard tasks={data ?? []} />
+          <CheckinPlaceholder />
+        </aside>
+      </div>
 
-      {/* 我的时间状态：紧跟作品墙正下方 */}
+      {/* 我的时间状态：紧跟顶部两栏正下方 */}
       <TimeStatusPicker className="mb-2.5" />
 
       {/* 最近完成 + 想法箱：时间状态下方并排两条横滑紧凑条，不占首屏高度 */}
