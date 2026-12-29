@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
-import { CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, LockOpen, Plus } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  CheckCheck,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Lightbulb,
+  LockOpen,
+  Plus,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLockedTasks } from '../lib/lockedTasks';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +17,8 @@ import { deriveColor, COLOR_ORDER, COLOR_META, type TaskColor } from '../lib/der
 import { TASK_TYPE_OPTIONS, type Profile, type Reaction, type Task } from '../types/database';
 import { TaskCard } from '../components/task/TaskCard';
 import { RecentDoneCard } from '../components/task/RecentDoneCard';
+import { IdeaStripCard } from '../components/ideas/IdeaStripCard';
+import { useIdeas } from '../hooks/queries/useIdeas';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { TimeStatusPicker } from '../components/task/TimeStatusPicker';
 import { Input } from '../components/ui/Input';
@@ -45,7 +55,9 @@ const SCOPE_HINT: Record<Scope, string> = {
 
 export default function TaskWall() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const { ids: lockedIds, clearAll: clearAllLocks } = useLockedTasks(profile?.id);
+  const { data: ideas = [] } = useIdeas();
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string>('all');
   const [scope, setScope] = useState<Scope>('all');
@@ -61,6 +73,9 @@ export default function TaskWall() {
   const stripRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
+  const ideaStripRef = useRef<HTMLDivElement>(null);
+  const [ideaCanLeft, setIdeaCanLeft] = useState(false);
+  const [ideaCanRight, setIdeaCanRight] = useState(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -274,16 +289,30 @@ export default function TaskWall() {
     setCanLeft(el.scrollLeft > 4);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   };
+  const updateIdeaArrows = () => {
+    const el = ideaStripRef.current;
+    if (!el) return;
+    setIdeaCanLeft(el.scrollLeft > 4);
+    setIdeaCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
 
   useEffect(() => {
     updateArrows();
+    updateIdeaArrows();
     window.addEventListener('resize', updateArrows);
-    return () => window.removeEventListener('resize', updateArrows);
+    window.addEventListener('resize', updateIdeaArrows);
+    return () => {
+      window.removeEventListener('resize', updateArrows);
+      window.removeEventListener('resize', updateIdeaArrows);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recentDone.length]);
+  }, [recentDone.length, ideas.length]);
 
   const scrollStrip = (dir: -1 | 1) => {
     stripRef.current?.scrollBy({ left: dir * 228, behavior: 'smooth' });
+  };
+  const scrollIdeaStrip = (dir: -1 | 1) => {
+    ideaStripRef.current?.scrollBy({ left: dir * 228, behavior: 'smooth' });
   };
 
   const persistDismissed = (next: Set<string>) => {
@@ -317,65 +346,127 @@ export default function TaskWall() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5">
-      {/* 最近完成：放在时间状态上方，横滑紧凑条，不占首屏高度 */}
-      {!isLoading && recentDone.length > 0 && (
-        <section aria-label="最近完成" className="mb-2.5">
-          <div className="mb-1 flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-              <CheckCircle2 className="h-3 w-3" />
-              最近完成
-            </span>
-            <span className="text-[11px] text-gray-400">
-              {recentDone.length} 个 · 点个表情鼓励队友
-            </span>
-            <button
-              type="button"
-              onClick={dismissAllRecent}
-              className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium text-gray-500 transition-colors hover:bg-emerald-500/10 hover:text-emerald-700"
-              title="把这些卡片全部标为已读，从最近完成中移出"
-            >
-              <CheckCheck className="h-3 w-3" />
-              全部已读
-            </button>
-            <div className="ml-auto flex items-center gap-1">
+      {/* 最近完成 + 想法箱：时间状态上方并排两条横滑紧凑条，不占首屏高度 */}
+      <div className="mb-2.5 flex flex-col gap-3 lg:flex-row">
+          {!isLoading && recentDone.length > 0 && (
+            <section aria-label="最近完成" className="min-w-0 flex-1">
+              <div className="mb-1 flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3 w-3" />
+                  最近完成
+                </span>
+                <span className="text-[11px] text-gray-400">
+                  {recentDone.length} 个 · 点个表情鼓励队友
+                </span>
+                <button
+                  type="button"
+                  onClick={dismissAllRecent}
+                  className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium text-gray-500 transition-colors hover:bg-emerald-500/10 hover:text-emerald-700"
+                  title="把这些卡片全部标为已读，从最近完成中移出"
+                >
+                  <CheckCheck className="h-3 w-3" />
+                  全部已读
+                </button>
+                <div className="ml-auto flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollStrip(-1)}
+                    disabled={!canLeft}
+                    className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
+                    aria-label="向左滑动最近完成"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollStrip(1)}
+                    disabled={!canRight}
+                    className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
+                    aria-label="向右滑动最近完成"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div
+                ref={stripRef}
+                onScroll={updateArrows}
+                className="tp-hscroll flex snap-x snap-mandatory gap-2 overflow-x-auto pb-0.5"
+              >
+                {recentDone.map((task) => (
+                  <RecentDoneCard
+                    key={task.id}
+                    task={task}
+                    me={profile}
+                    highlight={highlightId === task.id}
+                    profilesById={profilesById}
+                    onDismiss={dismissRecent}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section aria-label="想法箱" className="min-w-0 flex-1">
+            <div className="mb-1 flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                <Lightbulb className="h-3 w-3" />
+                想法箱
+              </span>
+              <span className="text-[11px] text-gray-400">
+                {ideas.length} 条 · 点开看详情
+              </span>
               <button
                 type="button"
-                onClick={() => scrollStrip(-1)}
-                disabled={!canLeft}
-                className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
-                aria-label="向左滑动最近完成"
+                onClick={() => navigate('/ideas')}
+                className="inline-flex h-6 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-medium text-violet-600 transition-colors hover:bg-violet-500/10 dark:text-violet-300"
+                title="进入想法箱发帖与筛选"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                进入想法箱 →
               </button>
-              <button
-                type="button"
-                onClick={() => scrollStrip(1)}
-                disabled={!canRight}
-                className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
-                aria-label="向右滑动最近完成"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => scrollIdeaStrip(-1)}
+                  disabled={!ideaCanLeft}
+                  className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
+                  aria-label="向左滑动想法箱"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollIdeaStrip(1)}
+                  disabled={!ideaCanRight}
+                  className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-[var(--tp-surface)] text-gray-500 transition-colors hover:bg-black/5 hover:text-brand disabled:opacity-30"
+                  aria-label="向右滑动想法箱"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-          </div>
-          <div
-            ref={stripRef}
-            onScroll={updateArrows}
-            className="tp-hscroll flex snap-x snap-mandatory gap-2 overflow-x-auto pb-0.5"
-          >
-            {recentDone.map((task) => (
-              <RecentDoneCard
-                key={task.id}
-                task={task}
-                me={profile}
-                highlight={highlightId === task.id}
-                profilesById={profilesById}
-                onDismiss={dismissRecent}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+            <div
+              ref={ideaStripRef}
+              onScroll={updateIdeaArrows}
+              className="tp-hscroll flex snap-x snap-mandatory gap-2 overflow-x-auto pb-0.5"
+            >
+              {ideas.length > 0 ? (
+                ideas.slice(0, 12).map((idea) => (
+                  <IdeaStripCard key={idea.id} idea={idea} />
+                ))
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('/ideas')}
+                  className="flex h-[92px] w-[220px] shrink-0 snap-start flex-col items-center justify-center rounded-xl border border-dashed border-violet-500/30 bg-violet-500/[0.03] text-xs text-violet-700 transition-colors hover:bg-violet-500/[0.08] dark:text-violet-300"
+                >
+                  <Lightbulb className="mb-1 h-4 w-4" />
+                  还没有想法，写下第一条 →
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
 
       <TimeStatusPicker className="mb-2.5" />
 
