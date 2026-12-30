@@ -443,7 +443,7 @@ export default function Points() {
                             </span>
                           )}
                         </div>
-                        {e.note && (
+                        {e.note && e.note !== label && (
                           <div className="mt-0.5 truncate text-xs text-gray-400" title={e.note}>
                             {e.note}
                           </div>
