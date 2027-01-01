@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import { isMissingImportantRpc } from '../../lib/backendCompat';
 import type { Reaction, TaskType } from '../../types/database';
 
 export interface UpdateTaskInput {
@@ -11,6 +12,10 @@ export interface UpdateTaskInput {
   notes: string | null;
   targetUserId: string | null;
   targetGroupId: string | null;
+  /** 是否标记为重要任务（感叹号标记 / 通知高亮）。 */
+  isImportant: boolean;
+  /** 编辑前的「重要」值，用于判断旧后端不支持时是否需要提示用户。 */
+  wasImportant?: boolean;
 }
 
 function useInvalidateTasks() {
@@ -99,7 +104,7 @@ export function useUpdateTask() {
   const toast = useToast();
   return useMutation({
     mutationFn: async (input: UpdateTaskInput) => {
-      const { error } = await supabase.rpc('update_task', {
+      const base = {
         p_task_id: input.taskId,
         p_title: input.title,
         p_category: input.category,
@@ -107,12 +112,26 @@ export function useUpdateTask() {
         p_notes: input.notes,
         p_target_user_id: input.targetUserId,
         p_target_group_id: input.targetGroupId,
+      };
+      const { error } = await supabase.rpc('update_task', {
+        ...base,
+        p_is_important: input.isImportant,
       });
-      if (error) throw error;
+      if (!error) return { importantDropped: false };
+      if (!isMissingImportantRpc(error)) throw error;
+      // 旧版 update_task 还没有 p_is_important 参数：降级为原签名保存，其余字段照常更新
+      const { error: retryErr } = await supabase.rpc('update_task', base);
+      if (retryErr) throw retryErr;
+      const changed = (input.wasImportant ?? false) !== input.isImportant;
+      return { importantDropped: changed };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       invalidate();
-      toast.success('任务已更新');
+      if (res.importantDropped) {
+        toast.info('任务已更新；「重要」标记需等后端部署 is_important 字段后才生效');
+      } else {
+        toast.success('任务已更新');
+      }
     },
     onError: (e) => toast.error(errMsg(e)),
   });

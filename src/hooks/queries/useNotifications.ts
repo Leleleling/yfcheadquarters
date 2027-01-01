@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { isMissingImportantColumn } from '../../lib/backendCompat';
 import {
   buildGroups,
   filterRelevantNotifications,
@@ -32,16 +33,47 @@ export function useNotifications() {
 /** 任务关系速查表：通知卡片据此算倒计时，并按任务墙同一规则派生颜色。 */
 export type TaskDueInfo = NotificationTaskInfo;
 
+const DUE_BASE_COLS = 'id, due_at, status, target_user_id, target_group_id';
+const IMPORTANT_MISSING_FLAG = 'yfc-tasks-important-missing';
+
+function importantMissingFlagSet(): boolean {
+  try {
+    return sessionStorage.getItem(IMPORTANT_MISSING_FLAG) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setImportantMissingFlag() {
+  try {
+    sessionStorage.setItem(IMPORTANT_MISSING_FLAG, '1');
+  } catch {
+    /* 不可写时忽略，仅本次请求多一次回退 */
+  }
+}
+
 export function useTaskDueMap() {
   return useQuery({
     queryKey: ['task-due-map'],
     staleTime: 30_000,
     refetchInterval: 60_000,
     queryFn: async () => {
-      // 不用嵌套关联查询（外键名未知会整体报错），改为 tasks + profiles 两条轻量查询在内存拼组别
-      const [tasksRes, profilesRes] = await Promise.all([
-        supabase.from('tasks').select('id, due_at, status, target_user_id, target_group_id'),
+      // 不用嵌套关联查询（外键名未知会整体报错），改为 tasks + profiles + groups 轻量查询在内存拼组别与组名
+      const selectTasks = async () => {
+        if (importantMissingFlagSet()) return supabase.from('tasks').select(DUE_BASE_COLS);
+        const withImportant = await supabase
+          .from('tasks')
+          .select(`${DUE_BASE_COLS}, is_important`);
+        if (withImportant.error && isMissingImportantColumn(withImportant.error)) {
+          setImportantMissingFlag();
+          return supabase.from('tasks').select(DUE_BASE_COLS);
+        }
+        return withImportant;
+      };
+      const [tasksRes, profilesRes, groupsRes] = await Promise.all([
+        selectTasks(),
         supabase.from('profiles').select('id, group_id'),
+        supabase.from('groups').select('id, name'),
       ]);
       if (tasksRes.error) throw tasksRes.error;
       if (profilesRes.error) throw profilesRes.error;
@@ -52,6 +84,11 @@ export function useTaskDueMap() {
           p.group_id,
         ]),
       );
+      const groupNameById = new Map<string, string>(
+        ((groupsRes.error ? [] : (groupsRes.data ?? [])) as Array<{ id: string; name: string }>).map(
+          (g) => [g.id, g.name],
+        ),
+      );
 
       const map = new Map<string, TaskDueInfo>();
       for (const t of (tasksRes.data ?? []) as Array<{
@@ -60,6 +97,7 @@ export function useTaskDueMap() {
         status: 'open' | 'done';
         target_user_id: string | null;
         target_group_id: string | null;
+        is_important?: boolean | null;
       }>) {
         map.set(t.id, {
           due_at: t.due_at,
@@ -69,6 +107,10 @@ export function useTaskDueMap() {
           target_user_group_id: t.target_user_id
             ? (groupByUser.get(t.target_user_id) ?? null)
             : null,
+          target_group_name: t.target_group_id
+            ? (groupNameById.get(t.target_group_id) ?? null)
+            : null,
+          is_important: !!t.is_important,
         });
       }
       return map;
@@ -89,6 +131,22 @@ export function useUnreadNotificationCount(): number {
     const visible = filterRelevantNotifications(list, dueMap, profile);
     return buildGroups(visible).filter((g) => g.hasUnread).length + mentionCount;
   }, [list, dueMap, profile, unreadMentions]);
+}
+
+/** 侧边栏角标强调：未读通知里属于「重要任务」的卡片数（任务已完成则不再算）。 */
+export function useImportantUnreadCount(): number {
+  const { profile } = useAuth();
+  const { data: list = [] } = useNotifications();
+  const { data: dueMap } = useTaskDueMap();
+  return useMemo(() => {
+    if (!profile || !dueMap) return 0;
+    const visible = filterRelevantNotifications(list, dueMap, profile);
+    return buildGroups(visible).filter((g) => {
+      if (!g.hasUnread || !g.taskId) return false;
+      const info = dueMap.get(g.taskId);
+      return !!info?.is_important && info.status !== 'done';
+    }).length;
+  }, [list, dueMap, profile]);
 }
 
 export function useMarkNotificationRead() {

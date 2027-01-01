@@ -28,10 +28,10 @@ import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { cn } from '../components/ui/cn';
 
-/** 顶部图例用短标签，避免挤占任务墙首屏高度。 */
+/** 顶部图例用短标签，避免挤占任务墙首屏高度；蓝色任务在卡片上会写明「全员任务」或「某组全组任务」。 */
 const LEGEND_LABEL: Record<TaskColor, string> = {
   red: '指派给我',
-  blue: '集体任务',
+  blue: '全员 / 全组',
   green: '组内同事',
   gray: '其他组',
 };
@@ -280,6 +280,9 @@ export default function TaskWall() {
       .sort((a, b) => {
         const colorDiff = colorOf(a) - colorOf(b);
         if (colorDiff !== 0) return colorDiff;
+        // 同色任务里「重要」优先置顶，让感叹号任务更显眼
+        const impDiff = Number(!!b.is_important) - Number(!!a.is_important);
+        if (impDiff !== 0) return impDiff;
         return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
       });
 
@@ -582,6 +585,12 @@ export default function TaskWall() {
             {LEGEND_LABEL[c]}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1.5" title="重要任务：红色感叹号标记并置顶显示，通知高亮强调">
+          <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-black leading-none text-white">
+            !
+          </span>
+          重要（置顶 + 通知高亮）
+        </span>
         <span className="ml-auto inline-flex items-center gap-1 text-gray-400">
           <CheckCircle2 className="h-3 w-3" />
           已完成：顶部最近完成可鼓励/已读，底部可查看全部

@@ -3,14 +3,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../lib/rbac';
+import { insertTaskCompat, markTaskImportantCompat } from '../../lib/taskWrite';
 import { useUpdateTask } from '../../hooks/queries/useTaskActions';
+import { useGroups } from '../../hooks/queries/useGroups';
 import { useToast } from '../ui/Toast';
 import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 import { Button } from '../ui/Button';
 import { DeadlinePicker, defaultDeadlineLocal } from './DeadlinePicker';
-import { TASK_TYPE_OPTIONS, type Group, type Profile, type TaskType, type TaskWithRelations } from '../../types/database';
+import { TASK_TYPE_OPTIONS, type Profile, type TaskType, type TaskWithRelations } from '../../types/database';
 
 export interface IdeaTaskDraftInput {
   title: string;
@@ -19,10 +21,12 @@ export interface IdeaTaskDraftInput {
   targetGroupId: string | null;
   targetUserId: string | null;
   notes: string | null;
+  /** 是否标记为重要任务（字段未部署时降级为普通任务）。 */
+  isImportant?: boolean;
 }
 import { cn } from '../ui/cn';
 
-type AssignMode = 'self' | 'group' | 'user';
+type AssignMode = 'self' | 'all' | 'group' | 'user';
 
 /** ISO 时间转为 datetime-local 输入框所需的本地时间字符串 */
 function toLocalInput(iso: string): string {
@@ -71,9 +75,10 @@ export function TaskCreateModal({
       setType(editTask.category);
       setDeadline(toLocalInput(editTask.due_at));
       setNotes(editTask.notes ?? '');
-      setAssignMode(editTask.target_user_id ? 'user' : 'group');
+      setAssignMode(editTask.target_user_id ? 'user' : editTask.target_group_id ? 'group' : 'all');
       setTargetGroup(editTask.target_group_id ?? '');
       setTargetUser(editTask.target_user_id ?? '');
+      setIsImportant(!!editTask.is_important);
     } else if (assignTarget) {
       // 从人员页面「分配任务」进入：预选该成员为负责人
       setTitle(prefill?.title ?? '');
@@ -83,23 +88,26 @@ export function TaskCreateModal({
       setAssignMode('user');
       setTargetGroup('');
       setTargetUser(assignTarget.id);
+      setIsImportant(false);
     } else {
       setTitle(prefill?.title ?? '');
       setType('剪辑');
       setDeadline(defaultDueAt ? toLocalInput(defaultDueAt) : defaultDeadlineLocal());
       setNotes(prefill?.notes ?? '');
-      // 普通组员默认给自己建单；管理员/组长默认建组任务
-      setAssignMode(isAdmin(profile) ? 'group' : 'self');
+      // 普通组员默认给自己建单；管理员默认全员任务（可切换为全组 / 个人）
+      setAssignMode(isAdmin(profile) ? 'all' : 'self');
       setTargetGroup('');
       setTargetUser('');
+      setIsImportant(false);
     }
   }, [open, editTask, prefill, assignTarget, defaultDueAt]);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<TaskType>('剪辑');
   const [deadline, setDeadline] = useState('');
-  const [assignMode, setAssignMode] = useState<AssignMode>('group');
+  const [assignMode, setAssignMode] = useState<AssignMode>('all');
   const [targetGroup, setTargetGroup] = useState('');
   const [targetUser, setTargetUser] = useState('');
+  const [isImportant, setIsImportant] = useState(false);
   const [notes, setNotes] = useState('');
   const [notesMentionOpen, setNotesMentionOpen] = useState(false);
   const [notesMentionQuery, setNotesMentionQuery] = useState('');
@@ -125,14 +133,7 @@ export function TaskCreateModal({
     setNotesMentionQuery('');
   }
 
-  const { data: groups = [] } = useQuery({
-    queryKey: ['groups'],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('groups').select('*').order('name');
-      if (error) throw error;
-      return data as Group[];
-    },
-  });
+  const { data: groups = [] } = useGroups();
 
   const { data: profiles = [] } = useQuery({
     queryKey: ['profiles-all'],
@@ -151,11 +152,23 @@ export function TaskCreateModal({
         .filter((p) => p.display_name.toLowerCase().includes(notesMentionQuery.toLowerCase()))
         .slice(0, 6)
     : [];
-  // 只有管理员/组长可以把任务指派给别人或组；普通成员仅可自建
+  // 只有管理员/组长可以把任务指派给别人或组；全员任务仅管理员可分配
   const canAssignOthers = admin || profile?.role === 'L2_leader';
+  const canCreateAll = admin;
   // L2 组长仅限本组：组选项只剩本组，个人候选只剩本组成员
   const groupOptions = admin ? groups : groups.filter((g) => g.id === myGroupId);
   const userCandidates = admin ? profiles : profiles.filter((p) => p.group_id === myGroupId);
+
+  const chooseAssignMode = (mode: AssignMode) => {
+    setAssignMode(mode);
+    setTargetUser('');
+    if (mode === 'group') {
+      // 组长只有本组可选，直接预选；管理员需手动选组
+      setTargetGroup((prev) => prev || (admin ? '' : (myGroupId ?? '')));
+    } else {
+      setTargetGroup('');
+    }
+  };
 
   async function handleSubmit() {
     if (!profile || !title.trim() || !deadline) return;
@@ -163,7 +176,11 @@ export function TaskCreateModal({
       toast.error('请先选择要指派的人员');
       return;
     }
-    const finalTargetGroupId = assignMode === 'group' ? (targetGroup || null) : null;
+    if (assignMode === 'group' && !targetGroup) {
+      toast.error('请先选择要分配的全组');
+      return;
+    }
+    const finalTargetGroupId = assignMode === 'group' ? targetGroup : null;
     // self = 自己给自己建单：负责人写本人，任务在任务墙正常显示并带「自建」标记
     const finalTargetUserId =
       assignMode === 'self' ? profile.id : assignMode === 'user' ? (targetUser || null) : null;
@@ -178,6 +195,8 @@ export function TaskCreateModal({
           notes: notes.trim() || null,
           targetUserId: finalTargetUserId,
           targetGroupId: finalTargetGroupId,
+          isImportant,
+          wasImportant: !!editTask.is_important,
         });
       } else if (onCreateFromIdea) {
         const newId = await onCreateFromIdea({
@@ -187,13 +206,19 @@ export function TaskCreateModal({
           targetGroupId: finalTargetGroupId,
           targetUserId: finalTargetUserId,
           notes: notes.trim() || null,
+          isImportant,
         });
-        toast.success('想法已立项为任务');
+        if (newId && isImportant) {
+          const ok = await markTaskImportantCompat(newId);
+          if (ok) toast.success('想法已立项为任务');
+          else toast.info('想法已立项；「重要」标记需等后端部署 is_important 字段后才生效');
+        } else {
+          toast.success('想法已立项为任务');
+        }
         if (newId) onCreated?.(newId);
       } else {
-        const { data: created, error } = await supabase
-          .from('tasks')
-          .insert({
+        const created = await insertTaskCompat(
+          {
             title: title.trim(),
             category: type,
             due_at: new Date(deadline).toISOString(),
@@ -205,12 +230,15 @@ export function TaskCreateModal({
             completed_at: null,
             min_claimants: 1,
             max_claimants: 1,
-          })
-          .select('id')
-          .single();
-        if (error) throw error;
-        toast.success('任务已创建');
-        if (created?.id) onCreated?.(created.id);
+          },
+          isImportant,
+        );
+        if (created.importantDropped) {
+          toast.info('任务已创建；「重要」标记需等后端部署 is_important 字段后才生效');
+        } else {
+          toast.success('任务已创建');
+        }
+        if (created.id) onCreated?.(created.id);
       }
       void qc.invalidateQueries({ queryKey: ['tasks'] });
       void qc.invalidateQueries({ queryKey: ['task-due-map'] });
@@ -223,6 +251,13 @@ export function TaskCreateModal({
   }
 
   const selectClass = 'tp-surface tp-border h-11 w-full border px-3 text-sm outline-none';
+  const modeBtn = (active: boolean) =>
+    cn(
+      'rounded-lg border px-2 py-2 text-sm transition-colors',
+      active
+        ? 'border-brand bg-brand-soft font-medium text-brand-deep'
+        : 'border-black/10 text-gray-600 hover:bg-black/[0.03]',
+    );
 
   return (
     <Modal
@@ -266,74 +301,85 @@ export function TaskCreateModal({
 
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700">指派对象</label>
-          <div className="mb-2 flex gap-2">
+          <div className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <button
               type="button"
-              onClick={() => {
-                setAssignMode('self');
-                setTargetUser('');
-                setTargetGroup('');
-              }}
-              className={cn(
-                'flex-1 rounded-lg border px-3 py-2 text-sm',
-                assignMode === 'self' ? 'border-brand bg-brand-soft text-brand-deep' : 'border-black/10 text-gray-600'
-              )}
+              data-testid="assign-mode-self"
+              onClick={() => chooseAssignMode('self')}
+              className={modeBtn(assignMode === 'self')}
             >
               我自己
             </button>
             <button
               type="button"
-              onClick={() => {
-                setAssignMode('group');
-                setTargetUser('');
-              }}
-              disabled={!canAssignOthers}
-              title={canAssignOthers ? undefined : '仅组长或管理员可指派给组'}
-              className={cn(
-                'flex-1 rounded-lg border px-3 py-2 text-sm disabled:opacity-40',
-                assignMode === 'group' ? 'border-brand bg-brand-soft text-brand-deep' : 'border-black/10 text-gray-600'
-              )}
+              data-testid="assign-mode-all"
+              onClick={() => chooseAssignMode('all')}
+              disabled={!canCreateAll}
+              title={canCreateAll ? '分配给所有人（全员任务）' : '仅管理员可分配给全员'}
+              className={cn(modeBtn(assignMode === 'all'), 'disabled:cursor-not-allowed disabled:opacity-40')}
             >
-              指派给组
+              全员
             </button>
             <button
               type="button"
-              onClick={() => {
-                setAssignMode('user');
-                setTargetGroup('');
-              }}
+              data-testid="assign-mode-group"
+              onClick={() => chooseAssignMode('group')}
+              disabled={!canAssignOthers}
+              title={canAssignOthers ? '分配给某个组的全体成员（全组任务）' : '仅组长或管理员可指派给全组'}
+              className={cn(modeBtn(assignMode === 'group'), 'disabled:cursor-not-allowed disabled:opacity-40')}
+            >
+              全组
+            </button>
+            <button
+              type="button"
+              data-testid="assign-mode-user"
+              onClick={() => chooseAssignMode('user')}
               disabled={!canAssignOthers || (!admin && myGroupId === null)}
-              title={canAssignOthers ? undefined : '仅组长或管理员可指派给他人'}
-              className={cn(
-                'flex-1 rounded-lg border px-3 py-2 text-sm disabled:opacity-40',
-                assignMode === 'user' ? 'border-brand bg-brand-soft text-brand-deep' : 'border-black/10 text-gray-600'
-              )}
+              title={canAssignOthers ? '指派给某位成员' : '仅组长或管理员可指派给他人'}
+              className={cn(modeBtn(assignMode === 'user'), 'disabled:cursor-not-allowed disabled:opacity-40')}
             >
               指派给个人
             </button>
           </div>
           {!canAssignOthers && (
             <p className="mb-2 text-xs text-gray-400">
-              你可以给自己创建任务；需要指派给他人或全组，请找组长或管理员。
+              你可以给自己创建任务；需要指派给他人、全组或全员，请找组长或管理员。
             </p>
           )}
           {assignMode === 'self' ? (
             <p className="rounded-lg bg-black/[0.03] px-3 py-2 text-xs text-gray-500 dark:bg-white/5">
               任务负责人是你自己，创建后在任务墙标记「自建」，可正常点完成与申请延期。
             </p>
-          ) : assignMode === 'group' ? (
-            <select
-              className={selectClass}
-              value={targetGroup}
-              onChange={(e) => setTargetGroup(e.target.value)}
+          ) : assignMode === 'all' ? (
+            <p
+              data-testid="assign-all-hint"
+              className="rounded-lg bg-[#4F86C6]/5 px-3 py-2 text-xs text-[#3A6CA8] dark:text-[#8AB4E8]"
             >
-              <option value="">全员（任意可认领）</option>
-              {groupOptions.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
+              全员任务：所有成员都能看到，卡片会标明「全员任务」，并可在卡片上选择「我能做到 / 我不能做到」。
+            </p>
+          ) : assignMode === 'group' ? (
+            <div className="space-y-1.5">
+              <select
+                data-testid="assign-group-select"
+                className={selectClass}
+                value={targetGroup}
+                onChange={(e) => setTargetGroup(e.target.value)}
+                aria-label="选择全组"
+              >
+                <option value="">请选择全组（某个组的全体成员）</option>
+                {groupOptions.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}（全组）
+                  </option>
+                ))}
+              </select>
+              <p
+                data-testid="assign-group-hint"
+                className="rounded-lg bg-[#4F86C6]/5 px-3 py-2 text-xs text-[#3A6CA8] dark:text-[#8AB4E8]"
+              >
+                全组任务：只针对所选组的全体成员，卡片会明确写出组名（如「剪辑组」全组任务）；组员可选择「我能做到 / 我不能做到」。
+              </p>
+            </div>
           ) : (
             <select
               className={selectClass}
@@ -348,6 +394,46 @@ export function TaskCreateModal({
               ))}
             </select>
           )}
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-gray-700">重要程度</label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="important-off"
+              onClick={() => setIsImportant(false)}
+              aria-pressed={!isImportant}
+              className={modeBtn(!isImportant)}
+            >
+              普通
+            </button>
+            <button
+              type="button"
+              data-testid="important-on"
+              onClick={() => setIsImportant(true)}
+              aria-pressed={isImportant}
+              className={cn(
+                'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors',
+                isImportant
+                  ? 'border-rose-500 bg-rose-500 text-white shadow-sm shadow-rose-500/20'
+                  : 'border-rose-300/70 bg-rose-500/5 text-rose-600 hover:bg-rose-500/10 dark:text-rose-300',
+              )}
+            >
+              <span
+                className={cn(
+                  'inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-black leading-none',
+                  isImportant ? 'bg-white text-rose-600' : 'bg-rose-500 text-white',
+                )}
+              >
+                !
+              </span>
+              重要
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-gray-400">
+            标记为重要后，任务卡片会出现红色「!」标记并置顶显示，通知也会高亮强调。
+          </p>
         </div>
 
         <div className="relative">
@@ -380,7 +466,13 @@ export function TaskCreateModal({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={submitting || !title.trim() || !deadline || (assignMode === 'user' && !targetUser)}
+            disabled={
+              submitting ||
+              !title.trim() ||
+              !deadline ||
+              (assignMode === 'user' && !targetUser) ||
+              (assignMode === 'group' && !targetGroup)
+            }
           >
             {submitting ? (editing ? '保存中…' : '创建中…') : editing ? '保存修改' : '创建任务'}
           </Button>

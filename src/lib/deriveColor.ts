@@ -38,6 +38,32 @@ export const COLOR_ORDER: Record<TaskColor, number> = {
   gray: 3,
 };
 
+/** 集体任务（全员任务 / 全组任务）：未指派给个人的任务，即任务墙上显示为蓝色的任务。 */
+export function isCollectiveTask(task: {
+  target_user_id: string | null;
+  target_group_id: string | null;
+}): boolean {
+  return !task.target_user_id;
+}
+
+/**
+ * 任务关系的中文说明：蓝色任务明确区分「全员任务」与「「某组」全组任务」，不再笼统显示「集体任务」。
+ * groupName 为任务所属组名（全员任务或查不到组名时为 null）。
+ */
+export function relationLabel(
+  task: { target_user_id: string | null; target_group_id: string | null },
+  color: TaskColor,
+  groupName?: string | null,
+): string {
+  if (color === 'blue') {
+    if (task.target_group_id) {
+      return groupName ? `「${groupName}」全组任务` : '全组任务';
+    }
+    return '全员任务';
+  }
+  return COLOR_META[color].label;
+}
+
 export const COLOR_META: Record<
   TaskColor,
   { bar: string; label: string; soft: string; softText: string }
@@ -52,7 +78,7 @@ export const COLOR_META: Record<
     bar: 'bg-[#4F86C6]',
     soft: 'bg-[#4F86C6]/10 text-[#3A6CA8]',
     softText: 'dark:text-[#8AB4E8]',
-    label: '集体任务（全员/本组）',
+    label: '全员 / 全组任务',
   },
   green: {
     bar: 'bg-[#4E9A7C]',

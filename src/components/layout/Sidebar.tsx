@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { LayoutGrid, CalendarDays, Lightbulb, MessagesSquare, Bell, Shield, Settings, Trophy, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useUnreadNotificationCount } from '../../hooks/queries/useNotifications';
+import { useImportantUnreadCount, useUnreadNotificationCount } from '../../hooks/queries/useNotifications';
 import { useUnreadMentions } from '../../hooks/queries/useMentions';
 import { Logo } from '../common/Logo';
 import { isAdmin } from '../../lib/rbac';
@@ -22,6 +22,7 @@ export function Sidebar() {
   const { profile } = useAuth();
   const showAdminLink = isAdmin(profile);
   const unreadCount = useUnreadNotificationCount();
+  const importantUnread = useImportantUnreadCount();
   const { unread: unreadMentions } = useUnreadMentions();
   const mentionCount = unreadMentions.length;
 
@@ -58,10 +59,21 @@ export function Sidebar() {
                   <span
                     className={cn(
                       'ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none',
-                      isActive ? 'bg-white/25 text-white' : 'bg-brand text-white',
+                      isActive
+                        ? importantUnread > 0
+                          ? 'bg-white text-rose-600'
+                          : 'bg-white/25 text-white'
+                        : importantUnread > 0
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-brand text-white',
                     )}
-                    title={`${unreadCount} 条未读通知`}
+                    title={
+                      importantUnread > 0
+                        ? `${unreadCount} 条未读通知（含 ${importantUnread} 个重要任务）`
+                        : `${unreadCount} 条未读通知`
+                    }
                   >
+                    {importantUnread > 0 ? '! ' : ''}
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}

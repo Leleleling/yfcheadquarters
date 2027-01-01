@@ -91,6 +91,9 @@ export function sortTasks(
     });
     const orderDiff = COLOR_ORDER[ca] - COLOR_ORDER[cb];
     if (orderDiff !== 0) return orderDiff;
+    // 同色任务里「重要」优先
+    const impDiff = Number(!!b.is_important) - Number(!!a.is_important);
+    if (impDiff !== 0) return impDiff;
     return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
   });
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { insertTaskCompat } from '../../lib/taskWrite';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/ui/Toast';
 import type {
@@ -9,6 +10,7 @@ import type {
   IdeaVisibility,
   IdeaWithRelations,
   Profile,
+  TaskType,
 } from '../../types/database';
 
 function errMsg(e: unknown) {
@@ -257,6 +259,8 @@ export interface IdeaTaskDraft {
   targetGroupId: string | null;
   targetUserId: string | null;
   notes: string | null;
+  /** 立项时是否标记为重要（字段未部署时降级为普通任务）。 */
+  isImportant?: boolean;
 }
 
 /**
@@ -281,11 +285,10 @@ export async function projectIdeaAsTask(d: IdeaTaskDraft): Promise<string> {
   const { data: authData } = await supabase.auth.getUser();
   const myId = authData.user?.id;
   if (!myId) throw new Error('未登录');
-  const { data: created, error: insertErr } = await supabase
-    .from('tasks')
-    .insert({
+  const created = await insertTaskCompat(
+    {
       title: d.title,
-      category: d.category,
+      category: d.category as TaskType,
       due_at: d.dueAt,
       target_group_id: d.targetGroupId,
       target_user_id: d.targetUserId,
@@ -295,16 +298,16 @@ export async function projectIdeaAsTask(d: IdeaTaskDraft): Promise<string> {
       completed_at: null,
       min_claimants: 1,
       max_claimants: 1,
-    })
-    .select('id')
-    .single();
-  if (insertErr) throw insertErr;
+    },
+    !!d.isImportant,
+  );
+  if (!created.id) throw new Error('任务创建失败');
   const { error: markErr } = await supabase.rpc('mark_idea_projected', {
     p_idea_id: d.ideaId,
-    p_task_id: (created as { id: string }).id,
+    p_task_id: created.id,
   });
   if (markErr) throw new Error('任务已创建，但立项标记失败：' + markErr.message);
-  return (created as { id: string }).id;
+  return created.id;
 }
 
 /** 想法已关联的任务 id（第二阶段 idea_tasks 表；未部署时回退到 ideas.task_id）。 */

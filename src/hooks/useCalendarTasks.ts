@@ -143,6 +143,9 @@ export function useCalendarTasks({ search, cat, scope, keepId }: CalendarFilters
       }
       const colorDiff = colorOf(a) - colorOf(b);
       if (colorDiff !== 0) return colorDiff;
+      // 同色任务里「重要」优先
+      const impDiff = Number(!!b.is_important) - Number(!!a.is_important);
+      if (impDiff !== 0) return impDiff;
       return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
     });
   }, [data, profiles, claimants, reactions, profile, cat, search, scope, keepId]);

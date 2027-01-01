@@ -39,6 +39,10 @@ export interface NotificationTaskInfo {
   target_group_id: string | null;
   /** 被指派个人所在组 id；指派给组/全员时为 null */
   target_user_group_id: string | null;
+  /** 组任务的目标组名（用于通知里写明「指派给「某组」全组」） */
+  target_group_name?: string | null;
+  /** 重要任务：通知卡片高亮强调（字段未部署时恒为 false） */
+  is_important?: boolean;
 }
 
 export interface NotifViewer {
@@ -64,7 +68,13 @@ export function buildDetail(
   switch (n.type) {
     case 'assigned': {
       const due = p.due_at ? ` · 截止 ${formatDueShort(p.due_at)}` : '';
-      if (info?.target_group_id) return `${actor} 指派给本组${due}`;
+      if (info?.target_group_id) {
+        const target = info.target_group_name
+          ? `「${info.target_group_name}」全组`
+          : '全组';
+        return `${actor} 指派给${target}${due}`;
+      }
+      if (info && !info.target_user_id) return `${actor} 指派给全员${due}`;
       return `${actor} 指派给你${due}`;
     }
     case 'completed': {

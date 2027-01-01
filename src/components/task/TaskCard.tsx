@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   AtSign,
   CalendarClock,
   Check,
@@ -10,10 +11,18 @@ import {
   Pencil,
   Trash2,
   UserRound,
+  Users,
+  XCircle,
 } from 'lucide-react';
-import { deriveColor, COLOR_META } from '../../lib/deriveColor';
+import { COLOR_META, deriveColor, isCollectiveTask, relationLabel } from '../../lib/deriveColor';
 import { categoryTone } from '../../lib/taskStyle';
-import { canChangeDeadline, canComplete, canDelay, isAdmin } from '../../lib/rbac';
+import {
+  canChangeDeadline,
+  canComplete,
+  canDelay,
+  canParticipate,
+  isAdmin,
+} from '../../lib/rbac';
 import { mentionsUser } from '../../lib/mentions';
 import {
   useChangeDeadline,
@@ -21,7 +30,13 @@ import {
   useDelayTask,
   useDeleteTask,
 } from '../../hooks/queries/useTaskActions';
+import { useGroupNameMap } from '../../hooks/queries/useGroups';
+import {
+  useSetParticipation,
+  useTaskParticipations,
+} from '../../hooks/queries/useTaskParticipation';
 import { TaskCreateModal } from './TaskCreateModal';
+import { TaskParticipationModal } from './TaskParticipationModal';
 import { DeadlinePicker } from './DeadlinePicker';
 import { ReactionBar } from './ReactionBar';
 import { renderSimpleMarkdown } from '../../lib/markdown';
@@ -102,6 +117,24 @@ export function TaskCard({
       }),
     [task, me],
   );
+  // 蓝色任务明确区分「全员任务」与「「某组」全组任务」
+  const groupNameById = useGroupNameMap();
+  const groupName = task.target_group_id ? (groupNameById.get(task.target_group_id) ?? null) : null;
+  const colorLabel = relationLabel(task, color, groupName);
+  // 重要任务：红色感叹号 + 卡片高亮（已完成任务不再强调）
+  const important = !!task.is_important && task.status !== 'done';
+  // 蓝色集体任务（全员 / 本组全组）：用「我能做到 / 我不能做到」替代「我需要更多时间」
+  const isBlueCollective = color === 'blue' && isCollectiveTask(task);
+  const { data: participationData } = useTaskParticipations();
+  const setParticipation = useSetParticipation();
+  const [participationOpen, setParticipationOpen] = useState(false);
+  const participationAvailable = participationData?.available ?? false;
+  const taskParticipations = useMemo(
+    () => (participationData?.rows ?? []).filter((r) => r.task_id === task.id),
+    [participationData, task.id],
+  );
+  const myChoice = taskParticipations.find((r) => r.user_id === me.id)?.can_do ?? null;
+  const canAnswerParticipation = canParticipate(task, me);
 
   const isOverdue = task.status !== 'done' && new Date(task.due_at).getTime() < Date.now();
   const overdueDays = daysOverdue(task.due_at);
@@ -162,8 +195,12 @@ export function TaskCard({
   const isMine = task.target_user_id === me.id;
   // 已完成任务统一用绿色完成条 + 灰色卡面 + 「✓ 已完成」徽标，与「其他组的任务」（灰条）区分开
   const barCls = isDone ? 'bg-emerald-500' : COLOR_META[color].bar;
+  // 蓝色集体任务即使没有完成/改期权限，也要显示「我能做到 / 我不能做到 / 参与情况」操作区
+  const showParticipation = isBlueCollective && !isDone;
   const showActions =
-    (!isDone && (canCompleteTask || canDelayTask)) || canChangeTaskDeadline || canManage;
+    (!isDone && (canCompleteTask || canDelayTask || showParticipation)) ||
+    canChangeTaskDeadline ||
+    canManage;
 
   const handleMouseEnter = () => {
     if (!hoverDriven) return;
@@ -186,6 +223,7 @@ export function TaskCard({
     <div
       id={`task-card-${task.id}`}
       data-mentioned-me={mentionedMe ? 'true' : undefined}
+      data-important={important ? 'true' : undefined}
       onClick={handleCardClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -194,8 +232,11 @@ export function TaskCard({
         hoverDriven ? 'cursor-default' : 'cursor-pointer',
         isDone
           ? 'border-emerald-500/20 bg-black/[0.025] dark:bg-white/[0.03]'
-          : 'border-black/5 bg-[var(--tp-surface)]',
+          : important
+            ? 'border-rose-400/80 bg-rose-50/60 shadow-rose-500/10 dark:border-rose-500/50 dark:bg-rose-500/[0.08]'
+            : 'border-black/5 bg-[var(--tp-surface)]',
         mentionedMe && !isDone && 'ring-1 ring-amber-400/70',
+        important && !mentionedMe && 'ring-1 ring-rose-400/40',
         'hover:border-brand/50 hover:shadow-md hover:shadow-brand/10',
         highlight && 'animate-pulse ring-2 ring-brand',
       )}
@@ -229,16 +270,42 @@ export function TaskCard({
 
       {/* 标题独占一行完整显示，徽标另起一行，避免标题被挤到省略号 */}
       <div className="mb-1.5 pl-2">
-        <h3
-          className={cn(
-            'break-words pr-6 text-sm font-semibold leading-5 transition-colors group-hover:font-bold group-hover:text-brand-deep',
-            isDone ? 'text-gray-500' : 'text-gray-900',
+        <div className="flex items-start gap-1.5">
+          {important && (
+            <span
+              data-testid="important-mark"
+              className="mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500 text-sm font-black leading-none text-white shadow-sm shadow-rose-500/30"
+              title="重要任务：请优先处理"
+              aria-label="重要任务"
+            >
+              !
+            </span>
           )}
-          title={task.title}
-        >
-          {task.title}
-        </h3>
+          <h3
+            className={cn(
+              'min-w-0 flex-1 break-words pr-6 text-sm font-semibold leading-5 transition-colors group-hover:font-bold group-hover:text-brand-deep',
+              isDone
+                ? 'text-gray-500'
+                : important
+                  ? 'text-rose-950 dark:text-rose-50'
+                  : 'text-gray-900',
+            )}
+            title={task.title}
+          >
+            {task.title}
+          </h3>
+        </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
+          {important && (
+            <span
+              data-testid="important-badge"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+              title="重要任务"
+            >
+              <AlertTriangle className="h-2.5 w-2.5" />
+              重要
+            </span>
+          )}
           {isDone && (
             <span
               className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-300"
@@ -287,7 +354,7 @@ export function TaskCard({
             icon={<span className={cn('h-1.5 w-1.5 rounded-full', barCls)} />}
             tone={cn(COLOR_META[color].soft, COLOR_META[color].softText, 'ring-black/5')}
           >
-            <span className="font-medium">{COLOR_META[color].label}</span>
+            <span className="font-medium">{colorLabel}</span>
           </InfoRow>
 
           <InfoRow
@@ -345,7 +412,7 @@ export function TaskCard({
             )}
           >
             <span className={cn('h-1.5 w-1.5 rounded-full', barCls)} />
-            {COLOR_META[color].label}
+            {colorLabel}
           </span>
           <span className="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
             <Clock3 className="h-3 w-3 text-amber-600" />
@@ -412,6 +479,86 @@ export function TaskCard({
               <Check className="h-3 w-3" />
               完成
             </button>
+          )}
+          {/* 蓝色集体任务（全员 / 本组全组）：不提供「我需要更多时间」，改为参与表态 */}
+          {isBlueCollective && !isDone && (
+            <>
+              {canAnswerParticipation && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="participation-can"
+                    disabled={!participationAvailable || setParticipation.isPending}
+                    aria-pressed={myChoice === true}
+                    title={
+                      !participationAvailable
+                        ? '参与表态功能即将上线，等后端部署后即可使用'
+                        : myChoice === true
+                          ? '你已表态「我能做到」，再点一次取消'
+                          : '表态：我能做到'
+                    }
+                    onClick={() =>
+                      setParticipation.mutate({
+                        taskId: task.id,
+                        userId: me.id,
+                        canDo: myChoice === true ? null : true,
+                      })
+                    }
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                      myChoice === true
+                        ? 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/20 hover:bg-emerald-600'
+                        : 'border border-emerald-500/40 bg-emerald-500/5 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300',
+                    )}
+                  >
+                    <Check className="h-3 w-3" />
+                    我能做到
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="participation-cannot"
+                    disabled={!participationAvailable || setParticipation.isPending}
+                    aria-pressed={myChoice === false}
+                    title={
+                      !participationAvailable
+                        ? '参与表态功能即将上线，等后端部署后即可使用'
+                        : myChoice === false
+                          ? '你已表态「我不能做到」，再点一次取消'
+                          : '表态：我不能做到'
+                    }
+                    onClick={() =>
+                      setParticipation.mutate({
+                        taskId: task.id,
+                        userId: me.id,
+                        canDo: myChoice === false ? null : false,
+                      })
+                    }
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                      myChoice === false
+                        ? 'bg-rose-500 text-white shadow-sm shadow-rose-500/20 hover:bg-rose-600'
+                        : 'border border-rose-400/40 bg-rose-500/5 text-rose-600 hover:bg-rose-500/10 dark:text-rose-300',
+                    )}
+                  >
+                    <XCircle className="h-3 w-3" />
+                    我不能做到
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                data-testid="participation-view"
+                onClick={() => setParticipationOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-[#4F86C6]/25 bg-[#4F86C6]/5 px-2.5 py-1 text-[11px] font-medium text-[#3A6CA8] transition-colors hover:bg-[#4F86C6]/10 dark:text-[#8AB4E8]"
+                title="查看谁能做到、谁不能做到、谁还没表态"
+              >
+                <Users className="h-3 w-3" />
+                参与情况
+                {participationAvailable && taskParticipations.length > 0
+                  ? ` ${taskParticipations.length}`
+                  : ''}
+              </button>
+            </>
           )}
           {canDelayTask && !isDone && (
             delayPending ? (
@@ -517,6 +664,15 @@ export function TaskCard({
 
       {editOpen && (
         <TaskCreateModal open={editOpen} onClose={() => setEditOpen(false)} editTask={task} />
+      )}
+
+      {isBlueCollective && (
+        <TaskParticipationModal
+          open={participationOpen}
+          onClose={() => setParticipationOpen(false)}
+          task={task}
+          me={me}
+        />
       )}
     </div>
   );

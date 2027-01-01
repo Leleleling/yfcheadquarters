@@ -41,8 +41,21 @@ export interface Task {
   min_claimants: number | null;
   max_claimants: number | null;
   notes: string | null;
+  /** 重要任务：卡片显示红色「!」标记并置顶，通知高亮。后端 is_important 字段未部署时为空（按 false 处理）。 */
+  is_important?: boolean | null;
   created_by: string;
   created_at: string;
+}
+
+/**
+ * 集体任务参与表态（全员 / 全组任务）：能做到 / 不能做到。
+ * 对应后端新表 task_participation（待部署）；未部署时前端自动降级。
+ */
+export interface TaskParticipation {
+  task_id: string;
+  user_id: string;
+  can_do: boolean;
+  updated_at?: string | null;
 }
 
 export interface TaskClaimant {

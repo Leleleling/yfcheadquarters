@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { AtSign, ChevronDown, Mail, MailOpen } from 'lucide-react';
+import { AlertTriangle, AtSign, ChevronDown, Mail, MailOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { useUnreadMentions } from '../hooks/queries/useMentions';
@@ -19,7 +19,7 @@ import {
   type TaskDueInfo,
 } from '../hooks/queries/useNotifications';
 import { cn } from '../components/ui/cn';
-import { deriveColor, COLOR_META } from '../lib/deriveColor';
+import { deriveColor, COLOR_META, relationLabel } from '../lib/deriveColor';
 import { formatDueShort } from '../lib/format';
 import {
   buildDetail,
@@ -73,13 +73,31 @@ function GroupCard({
       })
     : null;
   const dotCls = color ? COLOR_META[color].bar : typeDot(latest.type);
-  const dotTitle = color ? COLOR_META[color].label : typeLabel(latest.type);
+  const dotTitle =
+    color && info
+      ? relationLabel(
+          { target_user_id: info.target_user_id, target_group_id: info.target_group_id },
+          color,
+          info.target_group_name,
+        )
+      : typeLabel(latest.type);
+  // 重要任务的通知：红色左边条 + 红色描边 + 高亮底色 + 「! 重要」徽标
+  const important = !!info?.is_important && info.status !== 'done';
 
   return (
     <div
+      data-testid={important ? 'notif-important-card' : undefined}
       className={cn(
         'tp-surface overflow-hidden rounded-2xl border transition-colors',
-        group.hasUnread && 'bg-brand-soft ring-1 ring-brand/30 dark:bg-brand/10',
+        important && 'border-l-[5px] border-l-rose-600',
+        important
+          ? cn(
+              'border-rose-500/80 bg-rose-100/70 shadow-sm shadow-rose-500/10 dark:border-rose-500/50 dark:bg-rose-500/15',
+              group.hasUnread
+                ? 'ring-2 ring-rose-500/50'
+                : 'ring-1 ring-rose-400/50',
+            )
+          : group.hasUnread && 'bg-brand-soft ring-1 ring-brand/30 dark:bg-brand/10',
       )}
     >
       <div className="flex items-center">
@@ -91,6 +109,16 @@ function GroupCard({
         >
           <div className="flex items-center gap-2">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', dotCls)} title={dotTitle} />
+            {important && (
+              <span
+                data-testid="notif-important-badge"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                title="重要任务"
+              >
+                <AlertTriangle className="h-2.5 w-2.5" />
+                重要
+              </span>
+            )}
             <span
               className="min-w-0 flex-1 truncate font-semibold tp-text"
               title={p.task_title}
@@ -179,6 +207,15 @@ function GroupCard({
                 className={cn('h-1.5 w-1.5 shrink-0 rounded-full', typeDot(n.type))}
               />
               {!n.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
+              {important && (
+                <span
+                  className="shrink-0 text-[11px] font-black leading-none text-rose-500"
+                  title="重要任务"
+                  aria-label="重要任务"
+                >
+                  !
+                </span>
+              )}
               <span className="shrink-0 text-[11px] font-medium tp-muted">
                 {typeLabel(n.type)}
               </span>

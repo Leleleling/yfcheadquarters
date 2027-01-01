@@ -56,16 +56,18 @@ function TaskChip({
     myGroupId,
   });
   const done = task.status === 'done';
+  const important = !!task.is_important && !done;
   const overdue = !done && new Date(task.due_at).getTime() < Date.now();
   return (
     <button
       type="button"
       onClick={() => onOpen(task.id)}
-      title={`${done ? '✓ 已完成 · ' : ''}${task.title} · 截止 ${formatDateTime(task.due_at)}`}
+      title={`${important ? '【重要】' : ''}${done ? '✓ 已完成 · ' : ''}${task.title} · 截止 ${formatDateTime(task.due_at)}`}
       className={cn(
         'flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] leading-tight hover:brightness-95',
         // 已完成统一用绿色系，与「其他组的任务」的灰色系区分开
         done ? 'bg-emerald-500/10 text-emerald-800' : COLOR_META[color].soft,
+        important && 'ring-1 ring-rose-400/70',
       )}
     >
       <span
@@ -74,6 +76,16 @@ function TaskChip({
           done ? 'bg-emerald-500' : COLOR_META[color].bar,
         )}
       />
+      {important && (
+        <span
+          data-testid="calendar-important-mark"
+          className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[9px] font-black leading-none text-white"
+          title="重要任务"
+          aria-label="重要任务"
+        >
+          !
+        </span>
+      )}
       <span className="shrink-0 tabular-nums opacity-60">{format(new Date(task.due_at), 'HH:mm')}</span>
       <span
         className={cn(
@@ -253,6 +265,12 @@ export default function Calendar() {
             {COLOR_META[c].label}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-black leading-none text-white">
+            !
+          </span>
+          重要任务
+        </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-700">
             ✓ 已完成

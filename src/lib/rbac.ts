@@ -19,22 +19,37 @@ export function canComplete(task: TaskWithRelations, me: Profile): boolean {
 
 /**
  * 延期（我需要更多时间）：与后端 delay_task 校验对齐。
- * 个人任务：仅被指派人本人可申请；
- * 组任务：目标组的普通组员可申请（组长/管理员是接收人，自己申请会无人收到；
- *         创建者本人也会被后端跳过），申请只通知组长/同组管理员；
- * 全员任务：不接受申请；已完成任务不可申请。
+ * 仅个人任务（被指派本人）可申请；全员 / 全组任务不提供「我需要更多时间」，
+ * 改为在卡片上选择「我能做到 / 我不能做到」参与表态。已完成任务不可申请。
  */
 export function canDelay(task: TaskWithRelations, me: Profile): boolean {
   if (task.status === 'done') return false;
-  if (task.target_user_id) return task.target_user_id === me.id;
-  if (task.target_group_id) {
-    return (
-      me.role === 'L3_member' &&
-      task.target_group_id === me.group_id &&
-      task.created_by !== me.id
-    );
-  }
-  return false;
+  if (!task.target_user_id) return false;
+  return task.target_user_id === me.id;
+}
+
+/**
+ * 集体任务参与表态（我能做到 / 我不能做到）：
+ * 全员任务 → 所有已登录成员；全组任务 → 目标组的成员；已完成任务只能查看名单，不能再改。
+ */
+export function canParticipate(
+  task: Pick<TaskWithRelations, 'target_user_id' | 'target_group_id' | 'status'>,
+  me: Profile,
+): boolean {
+  if (task.status === 'done') return false;
+  if (task.target_user_id) return false;
+  if (task.target_group_id) return !!me.group_id && me.group_id === task.target_group_id;
+  return true;
+}
+
+/** 是否属于该集体任务的应参与成员（用于计算「还没表态」名单；已完成任务也可用于展示）。 */
+export function isEligibleParticipant(
+  task: Pick<TaskWithRelations, 'target_user_id' | 'target_group_id'>,
+  person: Pick<Profile, 'group_id'>,
+): boolean {
+  if (task.target_user_id) return false;
+  if (task.target_group_id) return person.group_id === task.target_group_id;
+  return true;
 }
 
 /**
