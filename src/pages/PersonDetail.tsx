@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canAssignTo, taskBelongsTo, usePeopleData } from '../hooks/queries/usePeople';
-import { useUserStickers } from '../hooks/queries/usePoints';
+import { useUserStickers, useLevelsMap } from '../hooks/queries/usePoints';
 import { StickerBadge } from '../components/points/StickerBadge';
 import { TaskCard } from '../components/task/TaskCard';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
@@ -24,6 +24,7 @@ export default function PersonDetail() {
 
   const person = id ? data?.profileById.get(id) : undefined;
   const { data: stickers = [] } = useUserStickers(person?.id);
+  const levels = useLevelsMap();
 
   const assigned = useMemo(
     () => (data && person ? data.tasks.filter((t) => taskBelongsTo(t, person)) : []),
@@ -74,7 +75,7 @@ export default function PersonDetail() {
       {/* 个人信息 */}
       <div className="tp-surface tp-border mb-5 rounded-2xl border p-5">
         <div className="flex flex-wrap items-start gap-4">
-          <UserAvatar user={person} size={64} />
+          <UserAvatar user={person} size={64} level={levels.get(person.id) ?? null} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">

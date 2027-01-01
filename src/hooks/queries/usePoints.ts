@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { levelFromPoints } from '../../lib/points';
 import { useAuth } from '../../context/AuthContext';
 import {
   POINTS_DAILY_CAP,
@@ -131,6 +133,16 @@ export function usePointsLeaderboard(scope: 'month' | 'total') {
       return ((data ?? []) as unknown[]).map(normalizeLeaderboardRow);
     },
   });
+}
+
+/** 全站成员「总积分 → 等级（Lvl）」映射：复用总榜查询缓存；后端未部署时为空 Map（不显示等级、不报错）。 */
+export function useLevelsMap(): Map<string, number> {
+  const { data } = usePointsLeaderboard('total');
+  return useMemo(() => {
+    const m = new Map<string, number>();
+    (data ?? []).forEach((r) => m.set(r.user_id, levelFromPoints(r.points)));
+    return m;
+  }, [data]);
 }
 
 /** 我的积分流水（最近 limit 条）。 */

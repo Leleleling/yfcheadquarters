@@ -18,12 +18,14 @@ import {
   isMissingPointsBackend,
   useAllStickerAwards,
   useCheckin,
+  useLevelsMap,
   useMyPointLedger,
   usePointsLeaderboard,
   usePointsSummary,
 } from '../hooks/queries/usePoints';
 import { useToast } from '../components/ui/Toast';
 import { StickerBadge } from '../components/points/StickerBadge';
+import { LevelBadge } from '../components/points/LevelBadge';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ROLE_BADGE } from '../lib/badge';
 import { cn } from '../components/ui/cn';
@@ -33,6 +35,8 @@ import {
   currentMonthKey,
   daysLeftInMonth,
   fmtPoints,
+  levelFromPoints,
+  levelProgress,
   monthLabel,
 } from '../lib/points';
 import {
@@ -66,6 +70,7 @@ export default function Points() {
 
   const summaryQ = usePointsSummary();
   const boardQ = usePointsLeaderboard(scope);
+  const levels = useLevelsMap();
   const ledgerQ = useMyPointLedger(30);
   const stickersQ = useAllStickerAwards();
   const checkin = useCheckin();
@@ -121,6 +126,7 @@ export default function Points() {
   }
 
   const s = summary;
+  const lv = s ? levelProgress(s.total_points) : null;
   const weekCap = s?.weekly_cap || 80;
   const dailyCap = s?.daily_cap || 25;
   const weekPct = s ? Math.min(100, Math.round((s.week_points / weekCap) * 100)) : 0;
@@ -165,8 +171,8 @@ export default function Points() {
           className="tp-surface tp-border flex flex-col rounded-2xl border p-5 lg:col-span-2"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">我的积分</h3>
-            <span className="text-xs text-gray-400">每周来三四次，保持活跃就好</span>
+            <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">我的等级</h3>
+            <span className="text-xs text-gray-400">每 10 积分升 1 级，每周来三四次就好</span>
             <button
               type="button"
               data-testid="points-checkin-button"
@@ -193,15 +199,42 @@ export default function Points() {
             </button>
           </div>
 
-          {summaryQ.isLoading || !s ? (
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-[76px] animate-pulse rounded-xl bg-black/5 dark:bg-white/10" />
-              ))}
-            </div>
+          {summaryQ.isLoading || !s || !lv ? (
+            <>
+              <div className="mt-4 h-[58px] animate-pulse rounded-xl bg-black/5 dark:bg-white/10" />
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-[76px] animate-pulse rounded-xl bg-black/5 dark:bg-white/10" />
+                ))}
+              </div>
+            </>
           ) : (
             <>
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div
+                data-testid="my-level"
+                className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-black/[0.03] px-3 py-2.5 dark:bg-white/5"
+              >
+                <LevelBadge level={lv.level} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2 text-xs text-gray-500">
+                    <span>
+                      距 <b className="text-gray-800 dark:text-gray-100">Lvl {lv.level + 1}</b> 还差{' '}
+                      <b className="text-gray-800 dark:text-gray-100">{fmtPoints(lv.remaining)}</b> 分
+                    </span>
+                    <span className="whitespace-nowrap text-gray-400">
+                      本级 {fmtPoints(lv.into)} / {lv.span}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all"
+                      style={{ width: `${lv.pct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <SummaryStat
                   label="今日"
                   value={fmtPoints(s.today_points)}
@@ -374,7 +407,12 @@ export default function Points() {
           ) : (
             <ul data-testid="leaderboard-list" className="divide-y divide-black/5 dark:divide-white/10">
               {(boardQ.data ?? []).map((row) => (
-                <LeaderboardItem key={row.user_id} row={row} profile={profilesById.get(row.user_id)} />
+                <LeaderboardItem
+                  key={row.user_id}
+                  row={row}
+                  profile={profilesById.get(row.user_id)}
+                  level={levels.get(row.user_id) ?? (scope === 'total' ? levelFromPoints(row.points) : undefined)}
+                />
               ))}
             </ul>
           )}
@@ -532,7 +570,7 @@ function PageHeader() {
     <div className="mb-5">
       <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">积分榜</h2>
       <p className="text-sm text-gray-500">
-        每周来三四次就能保持活跃；任务分参与者平均分，不拼谁更闲；月赛前三名拿限定贴纸。
+        每 10 积分升 1 级（Lvl），积分规则不变；每周来三四次就能保持活跃；任务分参与者平均分，不拼谁更闲；月赛前三名拿限定贴纸。
       </p>
     </div>
   );
@@ -572,7 +610,15 @@ function SummaryStat({
   );
 }
 
-function LeaderboardItem({ row, profile }: { row: LeaderboardRow; profile?: Profile }) {
+function LeaderboardItem({
+  row,
+  profile,
+  level,
+}: {
+  row: LeaderboardRow;
+  profile?: Profile;
+  level?: number;
+}) {
   // 后端用 RANK()：同分并列（开月全员 0 分时 12 人都是第 1 名）；0 分不显示金银铜
   const medal = row.rank <= 3 && row.points > 0 ? row.rank : 0;
   return (
@@ -606,6 +652,7 @@ function LeaderboardItem({ row, profile }: { row: LeaderboardRow; profile?: Prof
           >
             {row.display_name}
           </Link>
+          {typeof level === 'number' && <LevelBadge level={level} size="sm" />}
           <span
             className={cn(
               'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium',

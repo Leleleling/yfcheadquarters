@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePeopleData } from '../hooks/queries/usePeople';
-import { useAllStickerAwards } from '../hooks/queries/usePoints';
+import { useAllStickerAwards, useLevelsMap } from '../hooks/queries/usePoints';
 import { StickerBadge } from '../components/points/StickerBadge';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ROLE_BADGE } from '../lib/badge';
@@ -15,6 +15,7 @@ export default function People() {
   const { profile: me } = useAuth();
   const { data, isLoading, error } = usePeopleData();
   const { data: allStickers = [] } = useAllStickerAwards();
+  const levels = useLevelsMap();
   const stickersByUser = useMemo(() => {
     const m = new Map<string, typeof allStickers>();
     allStickers.forEach((s) => {
@@ -121,7 +122,7 @@ export default function People() {
                       p.id === me?.id && 'border-brand/40',
                     )}
                   >
-                    <UserAvatar user={p} size={44} />
+                    <UserAvatar user={p} size={44} level={levels.get(p.id) ?? null} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-semibold text-gray-800 dark:text-gray-100">

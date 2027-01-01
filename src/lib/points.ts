@@ -7,6 +7,40 @@ export function fmtPoints(n: number | string | null | undefined): string {
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
 }
 
+/** 等级换算：每 10 分总积分升 1 级（0–9 分 Lvl 1，10–19 分 Lvl 2，以此类推）。 */
+export const POINTS_PER_LEVEL = 10;
+
+/** 总积分 → 等级（Lvl，从 1 开始）。 */
+export function levelFromPoints(totalPoints: number | string | null | undefined): number {
+  const v = Number(totalPoints ?? 0);
+  const pts = Number.isFinite(v) && v > 0 ? v : 0;
+  return Math.floor(pts / POINTS_PER_LEVEL) + 1;
+}
+
+export interface LevelProgress {
+  level: number;
+  /** 当前等级内已累计的积分（0–9.9） */
+  into: number;
+  /** 每级所需积分（10） */
+  span: number;
+  /** 距下一级还差多少分 */
+  remaining: number;
+  /** 当前等级进度百分比（0–100） */
+  pct: number;
+  total: number;
+}
+
+/** 等级进度：用于积分榜「我的等级」进度条等展示。 */
+export function levelProgress(totalPoints: number | string | null | undefined): LevelProgress {
+  const raw = Number(totalPoints ?? 0);
+  const total = Number.isFinite(raw) && raw > 0 ? raw : 0;
+  const level = levelFromPoints(total);
+  const into = Math.max(0, Math.round((total - (level - 1) * POINTS_PER_LEVEL) * 10) / 10);
+  const remaining = Math.max(0, Math.round((POINTS_PER_LEVEL - into) * 10) / 10);
+  const pct = Math.min(100, Math.max(0, (into / POINTS_PER_LEVEL) * 100));
+  return { level, into, span: POINTS_PER_LEVEL, remaining, pct, total };
+}
+
 /** 当前月份 key：'YYYY-MM'（本地时区）。 */
 export function currentMonthKey(d: Date = new Date()): string {
   return format(d, 'yyyy-MM');
@@ -73,6 +107,10 @@ export const POINT_RULE_GROUPS: PointRuleGroup[] = [
 ];
 
 export const POINT_CAP_RULES: { label: string; value: string }[] = [
+  {
+    label: '等级（Lvl）',
+    value: '每 10 分总积分升 1 级（0–9 分 Lvl 1、10–19 分 Lvl 2，以此类推）；等级只影响展示，不改变积分规则',
+  },
   { label: '每日封顶', value: '基础分最多 25 分 / 天' },
   { label: '每周封顶', value: '基础分最多 80 分 / 周（含本周活跃 +5）' },
   { label: '月赛榜', value: '每月 1 日 0 点清零，按当月基础分排名；前三名获得月赛冠军 / 亚军 / 季军贴纸' },

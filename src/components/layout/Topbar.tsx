@@ -3,7 +3,7 @@ import { LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserAvatar } from '../common/UserAvatar';
 import { StickerBadge } from '../points/StickerBadge';
-import { useMyStickers } from '../../hooks/queries/usePoints';
+import { useMyStickers, useLevelsMap } from '../../hooks/queries/usePoints';
 import { ROLE_LABEL } from '../../types/database';
 
 const PAGE_TITLES: Record<string, string> = {
@@ -22,6 +22,8 @@ export function Topbar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { data: stickers = [] } = useMyStickers();
+  const levels = useLevelsMap();
+  const myLevel = profile ? levels.get(profile.id) ?? null : null;
   const title = PAGE_TITLES[pathname] ?? 'YFC 任务台';
 
   async function handleLogout() {
@@ -54,7 +56,7 @@ export function Topbar() {
               {!hasTalents && !hasStickers && <span>暂无天赋贴纸</span>}
             </div>
           </div>
-          <UserAvatar user={profile} size={40} />
+          <UserAvatar user={profile} size={40} level={myLevel} />
           <button
             type="button"
             onClick={handleLogout}
