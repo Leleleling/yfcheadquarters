@@ -6,6 +6,7 @@ import { isMissingImportantColumn } from '../../lib/backendCompat';
 import {
   buildGroups,
   filterRelevantNotifications,
+  isImportantTaskInfo,
   type NotificationTaskInfo,
 } from '../../lib/notifications';
 import type { AppNotification } from '../../types/database';
@@ -143,8 +144,7 @@ export function useImportantUnreadCount(): number {
     const visible = filterRelevantNotifications(list, dueMap, profile);
     return buildGroups(visible).filter((g) => {
       if (!g.hasUnread || !g.taskId) return false;
-      const info = dueMap.get(g.taskId);
-      return !!info?.is_important && info.status !== 'done';
+      return isImportantTaskInfo(dueMap.get(g.taskId));
     }).length;
   }, [list, dueMap, profile]);
 }

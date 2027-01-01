@@ -4,21 +4,21 @@ import type { AppNotification, NotificationType, Role } from '../types/database'
 import { formatDueShort } from './format';
 
 export const TYPE_META: Record<NotificationType, { label: string; dot: string }> = {
-  overdue: { label: '任务逾期', dot: 'bg-red-500' },
+  overdue: { label: '逾期', dot: 'bg-red-500' },
   deadline_reminder: { label: '截止提醒', dot: 'bg-amber-500' },
-  assigned: { label: '新任务分配', dot: 'bg-blue-500' },
-  need_more_time: { label: '需要更多时间', dot: 'bg-amber-400' },
-  completed: { label: '任务已完成', dot: 'bg-emerald-500' },
-  encouraged: { label: '收到鼓励', dot: 'bg-pink-500' },
-  deadline_changed: { label: '截止日期变更', dot: 'bg-violet-500' },
+  assigned: { label: '新指派', dot: 'bg-blue-500' },
+  need_more_time: { label: '申请延期', dot: 'bg-amber-400' },
+  completed: { label: '已完成', dot: 'bg-emerald-500' },
+  encouraged: { label: '鼓励', dot: 'bg-pink-500' },
+  deadline_changed: { label: '改期', dot: 'bg-violet-500' },
 };
 
 /** 历史旧命名（后端已清理大部分，前端兜底显示中文）。 */
 const LEGACY_TYPE_META: Record<string, { label: string; dot: string }> = {
-  task_assigned: { label: '新任务分配', dot: 'bg-blue-500' },
-  task_completed: { label: '任务已完成', dot: 'bg-emerald-500' },
-  task_delayed: { label: '需要更多时间', dot: 'bg-amber-400' },
-  deadline_update: { label: '截止日期变更', dot: 'bg-violet-500' },
+  task_assigned: { label: '新指派', dot: 'bg-blue-500' },
+  task_completed: { label: '已完成', dot: 'bg-emerald-500' },
+  task_delayed: { label: '申请延期', dot: 'bg-amber-400' },
+  deadline_update: { label: '改期', dot: 'bg-violet-500' },
 };
 
 export function typeLabel(type: string): string {
@@ -45,6 +45,13 @@ export interface NotificationTaskInfo {
   is_important?: boolean;
 }
 
+/** 任务仍是未完成的重要任务 → 通知高亮 / 重要筛选命中（已完成任务不再强调）。 */
+export function isImportantTaskInfo(
+  info: NotificationTaskInfo | undefined | null,
+): boolean {
+  return !!info?.is_important && info.status !== 'done';
+}
+
 export interface NotifViewer {
   id: string;
   group_id: string | null;
@@ -67,7 +74,8 @@ export function buildDetail(
   const owner = p.owner_id === viewerId ? '你' : rawOwner;
   switch (n.type) {
     case 'assigned': {
-      const due = p.due_at ? ` · 截止 ${formatDueShort(p.due_at)}` : '';
+      // 任务关系（全员 / 「某组」全组 / 个人）由卡片上的关系徽标展示；查不到任务关系时才用载荷里的截止时间兜底
+      const due = !info && p.due_at ? ` · 截止 ${formatDueShort(p.due_at)}` : '';
       if (info?.target_group_id) {
         const target = info.target_group_name
           ? `「${info.target_group_name}」全组`
@@ -105,10 +113,22 @@ export function buildDetail(
         ? `截止时间已调整：${oldD} → ${newD}（${actor}）`
         : `${actor} 调整了任务截止时间`;
     }
-    case 'overdue':
+    case 'overdue': {
+      // 优先按任务当前截止时间实时计算，避免载荷里的旧文案与卡片倒计时不一致
+      if (info?.due_at && info.status !== 'done') {
+        const diff = Date.now() - new Date(info.due_at).getTime();
+        if (diff > 0) return `已逾期 ${humanDuration(diff)}，请尽快处理`;
+      }
       return p.overdue_text ? `已逾期 ${p.overdue_text}，请尽快处理` : '已逾期，请尽快处理';
-    case 'deadline_reminder':
+    }
+    case 'deadline_reminder': {
+      if (info?.due_at && info.status !== 'done') {
+        const diff = new Date(info.due_at).getTime() - Date.now();
+        if (diff > 0) return `还有 ${humanDuration(diff)} 到期`;
+        return `已逾期 ${humanDuration(-diff)}，请尽快处理`;
+      }
       return p.remain_text ? `还有 ${p.remain_text} 到期` : '即将到期';
+    }
     default:
       return '有新的任务动态';
   }
@@ -200,9 +220,8 @@ export function eventTs(n: AppNotification): number {
 
 export function eventLabel(n: AppNotification): string {
   const ts = eventTs(n);
-  return isTimerType(n.type)
-    ? `更新于 ${formatDistanceToNow(ts, { locale: zhCN })}`
-    : `${formatDistanceToNow(ts, { locale: zhCN, addSuffix: true })}`;
+  const rel = formatDistanceToNow(ts, { locale: zhCN, addSuffix: true });
+  return isTimerType(n.type) ? `更新于 ${rel}` : rel;
 }
 
 export interface NotifGroup {
