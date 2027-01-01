@@ -1,7 +1,15 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { formatDistanceToNow } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
 import { CalendarCheck2, CheckCircle2, ChevronRight, Trophy } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useCheckin, usePointsSummary, isMissingPointsBackend } from '../../hooks/queries/usePoints';
+import {
+  useCheckin,
+  usePointsSummary,
+  useRecentPointActivity,
+  isMissingPointsBackend,
+} from '../../hooks/queries/usePoints';
 import { useToast } from '../ui/Toast';
 import { cn } from '../ui/cn';
 import { fmtPoints } from '../../lib/points';
@@ -16,6 +24,14 @@ export function CheckinCard() {
   const toast = useToast();
   const { data, isLoading, isError, error } = usePointsSummary();
   const checkin = useCheckin();
+  const { data: activities = [] } = useRecentPointActivity(12);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (activities.length <= 1) return;
+    const timer = window.setInterval(() => setTick((t) => t + 1), 4500);
+    return () => window.clearInterval(timer);
+  }, [activities.length]);
 
   if (!profile) return null;
 
@@ -52,6 +68,7 @@ export function CheckinCard() {
   const weekCap = s.weekly_cap || 80;
   const weekPct = Math.min(100, Math.round((s.week_points / weekCap) * 100));
   const days = Math.min(3, s.checked_days_this_week);
+  const active = activities.length ? activities[tick % activities.length] : null;
 
   async function handleCheckin() {
     try {
@@ -169,6 +186,42 @@ export function CheckinCard() {
         <span className="whitespace-nowrap font-medium text-gray-600 dark:text-gray-300">
           本月 {fmtPoints(s.month_points)} 分 · 第 {s.month_rank} 名
         </span>
+      </div>
+
+      <div
+        data-testid="checkin-activity"
+        className="mt-1.5 hidden min-h-[22px] items-center gap-1.5 border-t border-black/5 pt-1.5 text-[11px] text-gray-500 dark:border-white/10 min-[1440px]:flex"
+      >
+        {active ? (
+          <span
+            key={active.id}
+            className="tp-fade-in flex min-w-0 flex-1 items-center gap-1.5"
+            title={`${active.display_name} ${active.label} +${fmtPoints(active.points)}`}
+          >
+            <span className="shrink-0 rounded bg-black/[0.04] px-1 py-px text-[10px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-300">
+              队友动态
+            </span>
+            <span className="relative flex h-1.5 w-1.5 shrink-0">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            </span>
+            <span className="shrink-0 font-semibold text-gray-700 dark:text-gray-200">{active.display_name}</span>
+            <span className="min-w-0 truncate">
+              {active.label}{' '}
+              <b className="font-bold text-brand-deep dark:text-red-300">+{fmtPoints(active.points)}</b>
+            </span>
+            <span className="ml-auto shrink-0 whitespace-nowrap text-gray-400">
+              {formatDistanceToNow(new Date(active.created_at), { addSuffix: true, locale: zhCN })}
+            </span>
+          </span>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 rounded bg-black/[0.04] px-1 py-px text-[10px] font-medium text-gray-500 dark:bg-white/10 dark:text-gray-300">
+              队友动态
+            </span>
+            <span className="truncate text-gray-400">还没有新动态，队友打卡或完成任务后会出现在这里</span>
+          </span>
+        )}
       </div>
     </section>
   );

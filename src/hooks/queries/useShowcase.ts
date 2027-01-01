@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
 import { supabase } from '../../lib/supabase';
 import { SHOWCASE_BUCKET, uploadShowcaseImage } from '../../lib/showcase';
 import type { ShowcaseItem, ShowcaseKind, ShowcasePlatform } from '../../types/database';
@@ -18,6 +20,26 @@ export function useShowcaseItems() {
       return (data ?? []) as ShowcaseItem[];
     },
   });
+}
+
+/**
+ * 有视频作品发布的日子：'yyyy-MM-dd'（本地日期）→ 当天发布的视频列表。
+ * 视频 = kind 为 youtube（长视频）或 short（YouTube Shorts / Instagram 小视频）；图片不计。
+ * 复用作品墙查询缓存；作品表缺失时为空 Map（日历不显示星星、不报错）。
+ */
+export function useShowcaseVideoDays(): Map<string, ShowcaseItem[]> {
+  const { data } = useShowcaseItems();
+  return useMemo(() => {
+    const m = new Map<string, ShowcaseItem[]>();
+    (data ?? []).forEach((it) => {
+      if (it.kind !== 'youtube' && it.kind !== 'short') return;
+      const key = format(new Date(it.created_at), 'yyyy-MM-dd');
+      const arr = m.get(key) ?? [];
+      arr.push(it);
+      m.set(key, arr);
+    });
+    return m;
+  }, [data]);
 }
 
 export interface ShowcaseDraft {

@@ -4,11 +4,13 @@ import { supabase } from '../../lib/supabase';
 import { levelFromPoints } from '../../lib/points';
 import { useAuth } from '../../context/AuthContext';
 import {
+  POINT_ACTION_LABEL,
   POINTS_DAILY_CAP,
   POINTS_WEEKLY_CAP,
   type CheckinResult,
   type LeaderboardRow,
   type PointLedgerEntry,
+  type PointsAction,
   type PointsSummary,
   type Role,
   type StickerAward,
@@ -143,6 +145,90 @@ export function useLevelsMap(): Map<string, number> {
     (data ?? []).forEach((r) => m.set(r.user_id, levelFromPoints(r.points)));
     return m;
   }, [data]);
+}
+
+export interface PointActivityItem {
+  id: number;
+  user_id: string;
+  display_name: string;
+  action: PointsAction;
+  label: string;
+  points: number;
+  created_at: string;
+}
+
+/** 动态里展示的加分行为（不含追赶加成 / 撤销 / 衰减 / 管理员调整等派生或负向流水）。 */
+const ACTIVITY_ACTIONS: PointsAction[] = [
+  'checkin',
+  'checkin_effective',
+  'weekly_active',
+  'task_complete',
+  'chat',
+  'mention',
+  'mention_reply',
+  'encourage',
+  'time_status',
+  'idea_post',
+  'idea_reply',
+  'idea_adopted',
+];
+
+/** 面向“别人”展示时的措辞微调。 */
+const ACTIVITY_LABEL_OVERRIDE: Partial<Record<PointsAction, string>> = {
+  time_status: '更新了时间状态',
+};
+
+/**
+ * 其他队员最近的加分动态（打卡 / 完成任务 / 发想法 / 聊天等），用于任务墙打卡卡片的滚动播报。
+ * 复用现有 point_ledger + profiles 读取权限；后端缺失时返回空数组，不报错。
+ */
+export function useRecentPointActivity(limit = 12) {
+  const { profile } = useAuth();
+  return useQuery({
+    queryKey: ['points-activity', profile?.id, limit],
+    enabled: !!profile?.id,
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+    retry: false,
+    queryFn: async (): Promise<PointActivityItem[]> => {
+      const [ledgerRes, profilesRes] = await Promise.all([
+        supabase
+          .from('point_ledger')
+          .select('id, user_id, action, points, created_at')
+          .in('action', ACTIVITY_ACTIONS)
+          .order('created_at', { ascending: false })
+          .limit(40),
+        supabase.from('profiles').select('id, display_name'),
+      ]);
+      if (ledgerRes.error) {
+        if (isMissingPointsBackend(ledgerRes.error)) return [];
+        throw ledgerRes.error;
+      }
+      const nameById = new Map(
+        ((profilesRes.data ?? []) as { id: string; display_name: string }[]).map((p) => [p.id, p.display_name]),
+      );
+      const rows = (ledgerRes.data ?? []) as {
+        id: number;
+        user_id: string;
+        action: PointsAction;
+        points: number | string;
+        created_at: string;
+      }[];
+      const meId = profile!.id;
+      return rows
+        .filter((r) => r.user_id !== meId && nameById.has(r.user_id))
+        .slice(0, limit)
+        .map((r) => ({
+          id: r.id,
+          user_id: r.user_id,
+          display_name: nameById.get(r.user_id) ?? '成员',
+          action: r.action,
+          label: ACTIVITY_LABEL_OVERRIDE[r.action] ?? POINT_ACTION_LABEL[r.action] ?? r.action,
+          points: num(r.points),
+          created_at: r.created_at,
+        }));
+    },
+  });
 }
 
 /** 我的积分流水（最近 limit 条）。 */

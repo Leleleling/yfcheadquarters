@@ -13,10 +13,11 @@ import {
   startOfWeek,
 } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Star, X } from 'lucide-react';
 import { COLOR_META, deriveColor } from '../lib/deriveColor';
 import { formatDateTime } from '../lib/format';
 import { useCalendarTasks } from '../hooks/useCalendarTasks';
+import { useShowcaseVideoDays } from '../hooks/queries/useShowcase';
 import { useAuth } from '../context/AuthContext';
 import { TaskCard } from '../components/task/TaskCard';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
@@ -111,6 +112,8 @@ export default function Calendar() {
     // 通知跳转 / 抽屉里的任务即使已完成超 5 天、或不符合当前筛选，也要保留显示
     keepId: focusId ?? drawerId,
   });
+  // 发布了视频（YouTube / 小视频）的日期 → 当天视频列表，用于日期星星标记
+  const videoDays = useShowcaseVideoDays();
 
   const byDay = useMemo(() => {
     const m = new Map<string, TaskWithRelations[]>();
@@ -215,6 +218,7 @@ export default function Calendar() {
     myGroupId: profile.group_id,
     onOpen: setDrawerId,
   };
+  const videosToday = videoDays.get(dayKey(cursor)) ?? [];
 
   const renderChips = (list: TaskWithRelations[], day: Date, limit?: number) => {
     const shown = limit ? list.slice(0, limit) : list;
@@ -351,11 +355,14 @@ export default function Calendar() {
           </div>
           <div className="grid grid-cols-7">
             {monthDays.map((d) => {
+              const key = dayKey(d);
               const inMonth = isSameMonth(d, cursor);
-              const list = byDay.get(dayKey(d)) ?? [];
+              const list = byDay.get(key) ?? [];
+              const videos = videoDays.get(key) ?? [];
               return (
                 <div
-                  key={dayKey(d)}
+                  key={key}
+                  data-date={key}
                   className={cn(
                     'flex min-h-[104px] flex-col border-b border-r tp-border p-1.5',
                     !inMonth && 'bg-black/[0.02]',
@@ -364,17 +371,32 @@ export default function Calendar() {
                   )}
                 >
                   <div className="mb-1 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => selectDay(d)}
-                      className={cn(
-                        'flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold hover:bg-black/5',
-                        isToday(d) ? 'bg-brand text-white' : inMonth ? 'text-gray-700' : 'text-gray-300',
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => selectDay(d)}
+                        className={cn(
+                          'flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold hover:bg-black/5',
+                          isToday(d) ? 'bg-brand text-white' : inMonth ? 'text-gray-700' : 'text-gray-300',
+                        )}
+                        title="查看这一天"
+                      >
+                        {format(d, 'd')}
+                      </button>
+                      {videos.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => selectDay(d)}
+                          data-testid="calendar-video-star"
+                          data-date={key}
+                          aria-label={`${key} 发布了 ${videos.length} 个视频`}
+                          title={`当天发布了视频：${videos.map((v) => v.title).join('、')}`}
+                          className="inline-flex h-5 w-5 items-center justify-center rounded-full text-amber-500 transition-colors hover:bg-amber-500/15"
+                        >
+                          <Star className="h-3.5 w-3.5 fill-current" />
+                        </button>
                       )}
-                      title="查看这一天"
-                    >
-                      {format(d, 'd')}
-                    </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => openCreateAt(d)}
@@ -405,8 +427,20 @@ export default function Calendar() {
                 )}
               >
                 <div className="text-gray-500">周{WEEK_LABELS[(d.getDay() + 6) % 7]}</div>
-                <div className={cn('mt-0.5 text-base font-semibold', isToday(d) ? 'text-brand' : 'text-gray-700')}>
+                <div
+                  className={cn(
+                    'mt-0.5 flex items-center justify-center gap-1 text-base font-semibold',
+                    isToday(d) ? 'text-brand' : 'text-gray-700',
+                  )}
+                >
                   {format(d, 'M/d')}
+                  {videoDays.has(dayKey(d)) && (
+                    <Star
+                      data-testid="calendar-video-star-week"
+                      className="h-3.5 w-3.5 fill-amber-400 text-amber-500"
+                      aria-label="当天发布了视频"
+                    />
+                  )}
                 </div>
               </button>
             ))}
@@ -427,6 +461,24 @@ export default function Calendar() {
         </div>
       ) : (
         <div>
+          {videosToday.length > 0 && (
+            <div
+              data-testid="calendar-video-banner"
+              className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200"
+            >
+              <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />
+              <span className="font-semibold">当天发布了 {videosToday.length} 个视频</span>
+              {videosToday.map((v) => (
+                <span
+                  key={v.id}
+                  className="max-w-full truncate rounded-full bg-white/70 px-2 py-0.5 font-medium text-amber-900 dark:bg-white/10 dark:text-amber-100"
+                  title={v.title}
+                >
+                  {v.title}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mb-3 flex items-center gap-2 text-sm text-gray-500">
             <span>
               {format(cursor, 'M月d日')} 共 {(byDay.get(dayKey(cursor)) ?? []).length} 个任务

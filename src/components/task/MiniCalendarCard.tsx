@@ -12,8 +12,9 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { cn } from '../ui/cn';
+import { useShowcaseVideoDays } from '../../hooks/queries/useShowcase';
 import type { Task } from '../../types/database';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -30,6 +31,8 @@ export function MiniCalendarCard({ tasks }: { tasks: Task[] }) {
   const navigate = useNavigate();
   const today = useMemo(() => new Date(), []);
   const [cursor, setCursor] = useState<Date>(() => startOfMonth(new Date()));
+  // 发布了视频（YouTube / 小视频）的日期，在日期右上角显示星星
+  const videoDays = useShowcaseVideoDays();
 
   // 未完成任务按截止日期打点
   const dueDays = useMemo(() => {
@@ -103,13 +106,20 @@ export function MiniCalendarCard({ tasks }: { tasks: Task[] }) {
           const inMonth = isSameMonth(d, cursor);
           const isToday = isSameDay(d, today);
           const hasDue = dueDays.has(key);
+          const hasVideo = videoDays.has(key);
           return (
             <button
               key={key}
               type="button"
               onClick={() => navigate(`/calendar?date=${key}`)}
               aria-label={`查看 ${key} 的日历`}
-              title={hasDue ? `${key} 有截止任务` : key}
+              title={
+                hasVideo
+                  ? `${key} 发布了视频：${(videoDays.get(key) ?? []).map((v) => v.title).join('、')}`
+                  : hasDue
+                    ? `${key} 有截止任务`
+                    : key
+              }
               className={cn(
                 'relative flex h-5 w-5 items-center justify-center rounded-full text-[11px] transition-colors',
                 isToday
@@ -128,6 +138,13 @@ export function MiniCalendarCard({ tasks }: { tasks: Task[] }) {
                   )}
                 />
               )}
+              {hasVideo && (
+                <Star
+                  data-testid="mini-calendar-video-star"
+                  className="absolute -right-1 -top-1 h-2.5 w-2.5 fill-amber-400 text-amber-500"
+                  aria-label="当天发布了视频"
+                />
+              )}
             </button>
           );
         })}
@@ -137,6 +154,8 @@ export function MiniCalendarCard({ tasks }: { tasks: Task[] }) {
         <span className="inline-flex items-center gap-1 text-gray-400">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand" />
           有截止任务
+          <Star className="ml-1 h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+          有视频
         </span>
         <button
           type="button"
