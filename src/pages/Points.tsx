@@ -139,17 +139,8 @@ export default function Points() {
         toast.info('今天已经打过卡啦');
         return;
       }
-      const extras: string[] = [];
-      if (res.effective && res.effective_points > 0) extras.push(`有效打卡 +${fmtPoints(res.effective_points)}`);
-      if (res.weekly_active && res.weekly_active_points > 0) extras.push(`本周活跃 +${fmtPoints(res.weekly_active_points)}`);
-      const total = fmtPoints(res.awarded);
-      toast.success(
-        res.awarded > 0
-          ? `打卡成功 +${total} 分${extras.length ? `（${extras.join('、')}）` : ''}`
-          : extras.length
-            ? `打卡成功（${extras.join('、')}）`
-            : '打卡成功',
-      );
+      // 有加分时由右上角「+N 积分」提示统一反馈（含有效打卡 / 本周活跃 / 追赶加成明细），这里只在未加分时补一句
+      if (res.awarded <= 0) toast.success('打卡成功');
     } catch (e) {
       const msg =
         e && typeof e === 'object' && 'message' in e ? String((e as { message?: unknown }).message) : '';

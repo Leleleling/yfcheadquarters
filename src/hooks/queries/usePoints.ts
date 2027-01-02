@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { levelFromPoints } from '../../lib/points';
+import { refreshPointsAwardWatch } from '../../lib/pointsFeedback';
 import { useAuth } from '../../context/AuthContext';
 import {
   POINT_ACTION_LABEL,
@@ -117,6 +118,8 @@ export function useCheckin() {
       void qc.invalidateQueries({ queryKey: ['points-summary'] });
       void qc.invalidateQueries({ queryKey: ['points-leaderboard'] });
       void qc.invalidateQueries({ queryKey: ['points-ledger'] });
+      // 立即复查我的流水，右上角弹出本次加分提示
+      refreshPointsAwardWatch(qc);
     },
   });
 }

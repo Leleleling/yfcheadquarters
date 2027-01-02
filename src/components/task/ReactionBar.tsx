@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Heart, SmilePlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToggleReaction } from '../../hooks/queries/useTaskActions';
@@ -23,8 +23,25 @@ export function ReactionBar({
   const { profile } = useAuth();
   const toggle = useToggleReaction();
   const [open, setOpen] = useState(false);
+  const [burst, setBurst] = useState<{ id: number; emojis: string[]; dxs: number[] } | null>(null);
+  const burstTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (burstTimer.current) window.clearTimeout(burstTimer.current);
+    },
+    [],
+  );
 
   if (!profile) return null;
+
+  /** 小彩蛋：给队友点鼓励（新增时）约 1/3 概率从鼓励条上飘出几个表情，纯装饰。 */
+  function maybeBurst(emoji: string, adding: boolean) {
+    if (!adding || Math.random() >= 0.35) return;
+    setBurst({ id: Date.now(), emojis: [emoji, emoji, '✨', '💛'], dxs: [-22, 0, 22, 10] });
+    if (burstTimer.current) window.clearTimeout(burstTimer.current);
+    burstTimer.current = window.setTimeout(() => setBurst(null), 1100);
+  }
   const tight = compact || dense;
 
   const grouped = task.reactions.reduce<Record<string, number>>((acc, r) => {
@@ -42,6 +59,7 @@ export function ReactionBar({
   return (
     <div
       className={cn(
+        'relative',
         compact
           ? 'mt-2 rounded-lg border border-black/[0.06] bg-black/[0.02] px-2 py-1.5 dark:border-white/10 dark:bg-white/[0.04]'
           : dense
@@ -49,6 +67,26 @@ export function ReactionBar({
             : 'mt-3 rounded-xl border border-brand/20 bg-brand-soft/60 px-2.5 py-2 dark:border-brand/30 dark:bg-brand/10',
       )}
     >
+      {burst && (
+        <span
+          aria-hidden
+          data-testid="reaction-burst"
+          className="pointer-events-none absolute left-1/2 top-0 z-10"
+        >
+          {burst.emojis.map((e, i) => (
+            <span
+              key={`${burst.id}-${i}`}
+              className="tp-egg-float absolute text-base leading-none"
+              style={{
+                ['--dx' as string]: `${burst.dxs[i]}px`,
+                animationDelay: `${i * 60}ms`,
+              }}
+            >
+              {e}
+            </span>
+          ))}
+        </span>
+      )}
       <div className={cn('flex flex-wrap items-center', tight ? 'gap-1' : 'gap-1.5')}>
         <span
           className={cn(
@@ -66,7 +104,10 @@ export function ReactionBar({
             <button
               key={emoji}
               type="button"
-              onClick={() => toggle.mutate({ taskId: task.id, emoji, userId: profile.id })}
+              onClick={() => {
+                maybeBurst(emoji, !isMine);
+                toggle.mutate({ taskId: task.id, emoji, userId: profile.id });
+              }}
               disabled={toggle.isPending}
               title={`${names.join('、')} 点了 ${emoji}${isMine ? '（点击取消）' : '（点击鼓励）'}`}
               className={cn(
@@ -121,6 +162,7 @@ export function ReactionBar({
                 key={e}
                 type="button"
                 onClick={() => {
+                  maybeBurst(e, !mine.has(e));
                   toggle.mutate({ taskId: task.id, emoji: e, userId: profile.id });
                   setOpen(false);
                 }}

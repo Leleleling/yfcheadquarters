@@ -26,6 +26,7 @@ import {
   projectIdeaAsTask,
   type IdeaDraft,
 } from '../hooks/queries/useIdeas';
+import { refreshPointsAwardWatch } from '../lib/pointsFeedback';
 import { TaskCreateModal } from '../components/task/TaskCreateModal';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from '../components/common/UserAvatar';
@@ -777,6 +778,7 @@ export default function Ideas() {
             void qc.invalidateQueries({ queryKey: ['ideas'], refetchType: 'all' });
             void qc.invalidateQueries({ queryKey: ['tasks'] });
             void qc.invalidateQueries({ queryKey: ['idea-tasks'] });
+            refreshPointsAwardWatch(qc);
             return taskId;
           }}
         />

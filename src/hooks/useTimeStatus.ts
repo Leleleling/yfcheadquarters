@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { acknowledgeThisWeek } from '../lib/timeStatus';
+import { refreshPointsAwardWatch } from '../lib/pointsFeedback';
 import type { TimeStatus } from '../types/database';
 
 export function useTimeStatus() {
@@ -28,6 +29,8 @@ export function useTimeStatus() {
     acknowledgeThisWeek(profile.id);
     qc.invalidateQueries({ queryKey: ['profiles'] });
     await refreshProfile();
+    // 每天首次更新时间状态 +1 分，立即复查并提示加分
+    refreshPointsAwardWatch(qc);
     toast.success(`时间状态已更新为「${status}」`);
     return true;
   }

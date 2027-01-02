@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { LayoutGrid, CalendarDays, Lightbulb, MessagesSquare, Bell, Shield, Settings, Trophy, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -5,6 +6,7 @@ import { useImportantUnreadCount, useUnreadNotificationCount } from '../../hooks
 import { useUnreadMentions } from '../../hooks/queries/useMentions';
 import { Logo } from '../common/Logo';
 import { isAdmin } from '../../lib/rbac';
+import { emitEasterEgg } from '../../lib/easterEggBus';
 import { cn } from '../ui/cn';
 
 const NAV_ITEMS = [
@@ -25,6 +27,19 @@ export function Sidebar() {
   const importantUnread = useImportantUnreadCount();
   const { unread: unreadMentions } = useUnreadMentions();
   const mentionCount = unreadMentions.length;
+  const logoTapsRef = useRef<number[]>([]);
+
+  /** 隐藏彩蛋：1.5 秒内连点 5 下 Logo，掉一场彩纸雨。 */
+  function handleLogoClick() {
+    const now = Date.now();
+    const taps = logoTapsRef.current.filter((t) => now - t < 1500);
+    taps.push(now);
+    logoTapsRef.current = taps;
+    if (taps.length >= 5) {
+      logoTapsRef.current = [];
+      emitEasterEgg({ kind: 'logo-confetti' });
+    }
+  }
 
   const items = showAdminLink
     ? [...NAV_ITEMS.slice(0, 6), { to: '/admin', label: '管理面板', icon: Shield }, ...NAV_ITEMS.slice(6)]
@@ -32,10 +47,16 @@ export function Sidebar() {
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-black/5 bg-[var(--tp-surface)] p-4">
-      <div className="mb-6 flex items-center gap-2 px-2">
+      <button
+        type="button"
+        data-testid="sidebar-logo"
+        onClick={handleLogoClick}
+        title="YFC 任务台"
+        className="mb-6 flex items-center gap-2 rounded-xl px-2 py-1 text-left select-none focus:outline-none"
+      >
         <Logo className="h-9 w-9" />
         <span className="text-base font-bold tracking-tight">YFC 任务台</span>
-      </div>
+      </button>
       <nav className="flex flex-col gap-1">
         {items.map((item) => (
           <NavLink

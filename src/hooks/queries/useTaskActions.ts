@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import { isMissingImportantRpc } from '../../lib/backendCompat';
+import { refreshPointsAwardWatch } from '../../lib/pointsFeedback';
 import type { Reaction, TaskType } from '../../types/database';
 
 export interface UpdateTaskInput {
@@ -52,13 +53,18 @@ export function useClaimTask() {
 
 export function useCompleteTask() {
   const invalidate = useInvalidateTasks();
+  const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn: async (taskId: string) => {
       const { error } = await supabase.rpc('complete_task', { p_task_id: taskId });
       if (error) throw error;
     },
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      // 完成任务会结算积分（参与者均分 + 追赶加成），立即复查并提示加分
+      refreshPointsAwardWatch(qc);
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
 }
@@ -139,6 +145,7 @@ export function useUpdateTask() {
 
 export function useDeleteTask() {
   const invalidate = useInvalidateTasks();
+  const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn: async (taskId: string) => {
@@ -147,6 +154,8 @@ export function useDeleteTask() {
     },
     onSuccess: () => {
       invalidate();
+      // 删除已完成任务会撤销积分，复查一次让总分/等级同步
+      refreshPointsAwardWatch(qc);
       toast.success('任务已删除');
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -214,6 +223,8 @@ export function useToggleReaction() {
     },
     onSuccess: (res) => {
       toast.success(res.added ? `已送出鼓励 ${res.emoji}` : '已取消鼓励');
+      // 给队友任务点鼓励（首次、未达每日上限）会加 1 分
+      if (res.added) refreshPointsAwardWatch(qc);
     },
     onSettled: () => {
       // 任务墙 / 日历的表情数据走独立的 ['reactions'] 查询，必须以服务端结果为准再刷新一次

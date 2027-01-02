@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import type { Message } from '../../types/database';
+import { refreshPointsAwardWatch } from '../../lib/pointsFeedback';
 
 export function useChat(conversationKey: string) {
   const qc = useQueryClient();
@@ -105,4 +106,6 @@ export async function sendMessage(input: {
     if (old.some((m) => m.id === row.id)) return old;
     return [...old, row];
   });
+  // 有效聊天 / 回复想法 / 回应 @ 可能加分：立即复查我的流水
+  if (input.queryClient) refreshPointsAwardWatch(input.queryClient);
 }

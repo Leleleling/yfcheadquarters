@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { insertTaskCompat } from '../../lib/taskWrite';
+import { refreshPointsAwardWatch } from '../../lib/pointsFeedback';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/ui/Toast';
 import type {
@@ -114,6 +115,8 @@ export function useSubmitIdea() {
         old.some((i) => i.id === created.id) ? old : [created, ...old],
       );
       refreshIdeas(qc);
+      // 每天第一条想法 +3 分，立即复查并提示加分
+      refreshPointsAwardWatch(qc);
       toast.success('已发布想法');
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -211,6 +214,7 @@ export function useToggleIdeaReaction(meId: string) {
         };
       });
       refreshIdeas(qc);
+      if (added) refreshPointsAwardWatch(qc);
     },
   });
 }

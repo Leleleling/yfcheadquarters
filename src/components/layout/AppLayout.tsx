@@ -2,6 +2,8 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { WeeklyTimeStatusModal } from '../task/WeeklyTimeStatusModal';
+import { PointsAwardToast } from '../points/PointsAwardToast';
+import { GlobalEasterEgg } from '../common/GlobalEasterEgg';
 
 export function AppLayout() {
   return (
@@ -13,6 +15,8 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <PointsAwardToast />
+      <GlobalEasterEgg />
       <WeeklyTimeStatusModal />
     </div>
   );
