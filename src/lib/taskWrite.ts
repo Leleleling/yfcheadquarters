@@ -48,13 +48,3 @@ export async function insertTaskCompat(
   if (retryErr) throw retryErr;
   return { id: (retry as { id?: string } | null)?.id ?? null, importantDropped: true };
 }
-
-/** 想法立项后补写「重要」标记（尽力而为；字段未部署或无权限时返回 false）。 */
-export async function markTaskImportantCompat(taskId: string): Promise<boolean> {
-  const { data, error } = await supabase
-    .from('tasks')
-    .update({ is_important: true })
-    .eq('id', taskId)
-    .select('id');
-  return !error && Array.isArray(data) && data.length > 0;
-}

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../lib/rbac';
-import { insertTaskCompat, markTaskImportantCompat } from '../../lib/taskWrite';
+import { insertTaskCompat } from '../../lib/taskWrite';
 import { useUpdateTask } from '../../hooks/queries/useTaskActions';
 import { useGroups } from '../../hooks/queries/useGroups';
 import { useToast } from '../ui/Toast';
@@ -248,13 +248,8 @@ export function TaskCreateModal({
           notes: notes.trim() || null,
           isImportant,
         });
-        if (newId && isImportant) {
-          const ok = await markTaskImportantCompat(newId);
-          if (ok) toast.success('想法已立项为任务');
-          else toast.info('想法已立项；「重要」标记需等后端部署 is_important 字段后才生效');
-        } else {
-          toast.success('想法已立项为任务');
-        }
+        // 「重要」标记由 projectIdeaAsTask RPC 的 p_is_important 直接写入；失败仅静默，不阻断立项
+        toast.success('想法已立项为任务');
         if (newId) onCreated?.(newId);
       } else {
         const created = await insertTaskCompat(

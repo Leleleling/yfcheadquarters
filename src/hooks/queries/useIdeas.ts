@@ -272,7 +272,7 @@ export interface IdeaTaskDraft {
  * 后端尚未部署 project_idea_as_task 时降级到第一阶段的 insert + mark_idea_projected。
  */
 export async function projectIdeaAsTask(d: IdeaTaskDraft): Promise<string> {
-  const rpc = await supabase.rpc('project_idea_as_task', {
+  const baseArgs = {
     p_idea_id: d.ideaId,
     p_title: d.title,
     p_category: d.category,
@@ -280,7 +280,23 @@ export async function projectIdeaAsTask(d: IdeaTaskDraft): Promise<string> {
     p_target_group_id: d.targetGroupId,
     p_target_user_id: d.targetUserId,
     p_notes: d.notes,
-  });
+  };
+  // 新签名带 p_is_important；旧签名不带该参数（PostgREST 按参数名匹配会报函数不存在），去掉后重试一次
+  let rpc = await supabase.rpc('project_idea_as_task', { ...baseArgs, p_is_important: !!d.isImportant });
+  if (rpc.error && /Could not find the function|does not exist|PGRST202/i.test(rpc.error.message)) {
+    const retry = await supabase.rpc('project_idea_as_task', baseArgs);
+    if (!retry.error) {
+      // 旧签名下重要标记无法随立项写入：尽力补写，失败不阻断立项
+      if (d.isImportant) {
+        void supabase.rpc('set_task_important', {
+          p_task_id: retry.data as string,
+          p_is_important: true,
+        });
+      }
+      return retry.data as string;
+    }
+    rpc = retry;
+  }
   if (!rpc.error) return rpc.data as string;
 
   const rpcMissing = /Could not find the function|does not exist|PGRST202/i.test(rpc.error.message);
