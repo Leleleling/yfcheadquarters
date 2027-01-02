@@ -28,6 +28,7 @@ export function useTimeStatus() {
     }
     acknowledgeThisWeek(profile.id);
     qc.invalidateQueries({ queryKey: ['profiles'] });
+    qc.invalidateQueries({ queryKey: ['profiles-all'] });
     await refreshProfile();
     // 每天首次更新时间状态 +1 分，立即复查并提示加分
     refreshPointsAwardWatch(qc);

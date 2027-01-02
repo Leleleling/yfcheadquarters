@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +12,15 @@ import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 import { Button } from '../ui/Button';
 import { DeadlinePicker, defaultDeadlineLocal } from './DeadlinePicker';
-import { TASK_TYPE_OPTIONS, type Profile, type TaskType, type TaskWithRelations } from '../../types/database';
+import {
+  TASK_TYPE_OPTIONS,
+  TIME_STATUS_COLOR,
+  type Profile,
+  type TaskType,
+  type TaskWithRelations,
+  type TimeStatus,
+} from '../../types/database';
+import { TIME_STATUS_HINT } from '../../lib/timeStatus';
 
 export interface IdeaTaskDraftInput {
   title: string;
@@ -27,6 +35,35 @@ export interface IdeaTaskDraftInput {
 import { cn } from '../ui/cn';
 
 type AssignMode = 'self' | 'all' | 'group' | 'user';
+
+/** 成员时间状态小徽标（指派给个人时显示在候选人名字旁；未设置为灰色「未设置」）。 */
+function TimeStatusPill({ status }: { status: TimeStatus | null }) {
+  if (!status) {
+    return (
+      <span
+        data-testid="user-time-status"
+        data-status=""
+        title="对方还没设置本周时间状态"
+        className="inline-flex shrink-0 items-center rounded-full bg-black/[0.04] px-1.5 py-0.5 text-[10px] font-medium leading-none text-gray-400 dark:bg-white/[0.06] dark:text-gray-400"
+      >
+        未设置
+      </span>
+    );
+  }
+  const color = TIME_STATUS_COLOR[status];
+  return (
+    <span
+      data-testid="user-time-status"
+      data-status={status}
+      title={TIME_STATUS_HINT[status]}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+      style={{ backgroundColor: `${color}1f`, color }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
+      {status}
+    </span>
+  );
+}
 
 /** ISO 时间转为 datetime-local 输入框所需的本地时间字符串 */
 function toLocalInput(iso: string): string {
@@ -137,12 +174,14 @@ export function TaskCreateModal({
 
   const { data: profiles = [] } = useQuery({
     queryKey: ['profiles-all'],
+    staleTime: 10_000,
     queryFn: async () => {
       const { data, error } = await supabase.from('profiles').select('*').order('display_name');
       if (error) throw error;
       return data as Profile[];
     },
   });
+  const groupNameById = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups]);
 
   const admin = isAdmin(profile);
   const myGroupId = profile?.group_id ?? null;
@@ -158,6 +197,7 @@ export function TaskCreateModal({
   // L2 组长仅限本组：组选项只剩本组，个人候选只剩本组成员
   const groupOptions = admin ? groups : groups.filter((g) => g.id === myGroupId);
   const userCandidates = admin ? profiles : profiles.filter((p) => p.group_id === myGroupId);
+  const selectedCandidate = userCandidates.find((p) => p.id === targetUser) ?? null;
 
   const chooseAssignMode = (mode: AssignMode) => {
     setAssignMode(mode);
@@ -381,18 +421,76 @@ export function TaskCreateModal({
               </p>
             </div>
           ) : (
-            <select
-              className={selectClass}
-              value={targetUser}
-              onChange={(e) => setTargetUser(e.target.value)}
-            >
-              <option value="">请选择人员</option>
-              {userCandidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
+            <div className="space-y-1.5">
+              <div
+                data-testid="assign-user-list"
+                role="radiogroup"
+                aria-label="选择人员（附时间状态）"
+                className="grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2"
+              >
+                {userCandidates.map((p) => {
+                  const selected = targetUser === p.id;
+                  const groupName = p.group_id ? groupNameById.get(p.group_id) : null;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      data-testid="assign-user-option"
+                      data-user-id={p.id}
+                      data-user-name={p.display_name}
+                      data-time-status={p.time_status ?? ''}
+                      onClick={() => setTargetUser(p.id)}
+                      className={cn(
+                        'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm transition-colors',
+                        selected
+                          ? 'border-brand bg-brand-soft text-brand-deep ring-1 ring-brand/30'
+                          : 'border-black/10 hover:border-brand/30 hover:bg-black/[0.02] dark:border-white/10 dark:hover:bg-white/5',
+                      )}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            'block truncate font-medium',
+                            selected ? 'text-brand-deep' : 'text-gray-800 dark:text-gray-100',
+                          )}
+                        >
+                          {p.display_name}
+                        </span>
+                        {admin && groupName && p.group_id !== myGroupId && (
+                          <span className="block truncate text-[10px] text-gray-400">{groupName}</span>
+                        )}
+                      </span>
+                      <TimeStatusPill status={p.time_status ?? null} />
+                    </button>
+                  );
+                })}
+              </div>
+              {userCandidates.length === 0 && (
+                <p className="rounded-lg bg-black/[0.03] px-3 py-2 text-xs text-gray-500 dark:bg-white/5">
+                  暂无可指派的成员
+                </p>
+              )}
+              {selectedCandidate ? (
+                <p
+                  data-testid="assign-user-hint"
+                  className="rounded-lg bg-black/[0.03] px-3 py-2 text-xs text-gray-500 dark:bg-white/5"
+                >
+                  <span className="font-medium text-gray-700 dark:text-gray-200">
+                    {selectedCandidate.display_name}
+                  </span>
+                  {'：'}
+                  {selectedCandidate.time_status
+                    ? `${selectedCandidate.time_status} · ${TIME_STATUS_HINT[selectedCandidate.time_status]}`
+                    : '还没设置本周时间状态'}
+                </p>
+              ) : (
+                <p className="text-[11px] text-gray-400">
+                  每个人的时间状态由本人每周自报，可作为分配任务的参考；未设置的不影响指派。
+                </p>
+              )}
+            </div>
           )}
         </div>
 
