@@ -14,7 +14,13 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { COLOR_META, deriveColor, isCollectiveTask, relationLabel } from '../../lib/deriveColor';
+import {
+  COLOR_META,
+  collectiveAssigneeLabel,
+  deriveColor,
+  isCollectiveTask,
+  relationLabel,
+} from '../../lib/deriveColor';
 import { categoryTone } from '../../lib/taskStyle';
 import {
   canChangeDeadline,
@@ -121,6 +127,12 @@ export function TaskCard({
   const groupNameById = useGroupNameMap();
   const groupName = task.target_group_id ? (groupNameById.get(task.target_group_id) ?? null) : null;
   const colorLabel = relationLabel(task, color, groupName);
+  // 「指派给」：集体任务写明「全员」或「「组名」全组」；个人任务跨组时补充对方组名
+  const collectiveTarget = collectiveAssigneeLabel(task, groupName);
+  const assigneeGroupName =
+    task.targetUser?.group_id && task.targetUser.group_id !== me.group_id
+      ? (groupNameById.get(task.targetUser.group_id) ?? null)
+      : null;
   // 重要任务：红色感叹号 + 卡片高亮（已完成任务不再强调）
   const important = !!task.is_important && task.status !== 'done';
   // 蓝色集体任务（全员 / 本组全组）：用「我能做到 / 我不能做到」替代「我需要更多时间」
@@ -374,17 +386,48 @@ export function TaskCard({
             )}
           </InfoRow>
 
-          {/* 「指派给我」已由上方关系行说明，避免同一张卡重复显示两次 */}
-          {task.targetUser && !isMine && (
+          {/* 「指派给我」已由上方关系行说明，避免同一张卡重复显示两次；集体任务写明「全员」或「「组名」全组」 */}
+          {collectiveTarget ? (
             <InfoRow
-              icon={<UserRound className="h-2.5 w-2.5" />}
+              icon={
+                task.target_group_id ? (
+                  <Users className="h-2.5 w-2.5" />
+                ) : (
+                  <UserRound className="h-2.5 w-2.5" />
+                )
+              }
               tone="bg-[#4F86C6]/10 text-[#3A6CA8] ring-[#4F86C6]/20 dark:text-[#8AB4E8]"
             >
-              <span className="text-gray-600 dark:text-gray-400">指派给 </span>
-              <span className="font-semibold text-[#3A6CA8] dark:text-[#8AB4E8]">
-                {task.targetUser.display_name}
+              <span data-testid="task-assignee" className="text-gray-600 dark:text-gray-400">
+                指派给{' '}
+                <span className="font-semibold text-[#3A6CA8] dark:text-[#8AB4E8]">
+                  {collectiveTarget}
+                </span>
               </span>
             </InfoRow>
+          ) : (
+            task.targetUser &&
+            !isMine && (
+              <InfoRow
+                icon={<UserRound className="h-2.5 w-2.5" />}
+                tone="bg-[#4F86C6]/10 text-[#3A6CA8] ring-[#4F86C6]/20 dark:text-[#8AB4E8]"
+              >
+                <span data-testid="task-assignee" className="text-gray-600 dark:text-gray-400">
+                  指派给{' '}
+                  <span className="font-semibold text-[#3A6CA8] dark:text-[#8AB4E8]">
+                    {task.targetUser.display_name}
+                  </span>
+                  {assigneeGroupName && (
+                    <span
+                      data-testid="task-assignee-group"
+                      className="ml-1 rounded bg-[#4F86C6]/10 px-1 py-0.5 text-[10px] font-medium text-[#3A6CA8] dark:text-[#8AB4E8]"
+                    >
+                      {assigneeGroupName}
+                    </span>
+                  )}
+                </span>
+              </InfoRow>
+            )
           )}
 
           <InfoRow
@@ -426,12 +469,39 @@ export function TaskCard({
               已逾期{overdueDays > 0 ? ` ${overdueDays} 天` : ''}
             </span>
           )}
-          {task.targetUser && !isMine && (
-            <span className="inline-flex items-center gap-1 text-[#3A6CA8] dark:text-[#8AB4E8]">
-              <UserRound className="h-3 w-3" />
+          {collectiveTarget ? (
+            <span
+              data-testid="task-assignee"
+              className="inline-flex items-center gap-1 text-[#3A6CA8] dark:text-[#8AB4E8]"
+            >
+              {task.target_group_id ? (
+                <Users className="h-3 w-3" />
+              ) : (
+                <UserRound className="h-3 w-3" />
+              )}
               指派给
-              <span className="font-semibold">{task.targetUser.display_name}</span>
+              <span className="font-semibold">{collectiveTarget}</span>
             </span>
+          ) : (
+            task.targetUser &&
+            !isMine && (
+              <span
+                data-testid="task-assignee"
+                className="inline-flex items-center gap-1 text-[#3A6CA8] dark:text-[#8AB4E8]"
+              >
+                <UserRound className="h-3 w-3" />
+                指派给
+                <span className="font-semibold">{task.targetUser.display_name}</span>
+                {assigneeGroupName && (
+                  <span
+                    data-testid="task-assignee-group"
+                    className="rounded bg-[#4F86C6]/10 px-1 py-px text-[10px] font-medium"
+                  >
+                    {assigneeGroupName}
+                  </span>
+                )}
+              </span>
+            )
           )}
         </div>
       )}

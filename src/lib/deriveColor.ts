@@ -64,6 +64,19 @@ export function relationLabel(
   return COLOR_META[color].label;
 }
 
+/**
+ * 集体任务的「指派给」文案：全组任务写明「「组名」全组」，全员任务为「全员」。
+ * 个人任务返回 null（由任务卡显示被指派人姓名）。
+ */
+export function collectiveAssigneeLabel(
+  task: { target_user_id: string | null; target_group_id: string | null },
+  groupName?: string | null,
+): string | null {
+  if (task.target_user_id) return null;
+  if (task.target_group_id) return groupName ? `「${groupName}」全组` : '全组';
+  return '全员';
+}
+
 export const COLOR_META: Record<
   TaskColor,
   { bar: string; label: string; soft: string; softText: string }
